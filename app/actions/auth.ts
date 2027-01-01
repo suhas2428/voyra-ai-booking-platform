@@ -18,6 +18,7 @@ const AUTH_MESSAGES: Record<string, string> = {
   invalid_credentials: "That email and password do not match. Check both and try again.",
   email_not_confirmed: "Confirm your email first. Open the link we sent you.",
   user_already_exists: "You already have an account with this email. Log in instead.",
+  email_address_invalid: "This email address cannot be used. Check the spelling, or try another one.",
   weak_password: "Choose a stronger password with at least 8 characters.",
   over_email_send_rate_limit: "Too many emails were sent. Wait a few minutes and try again.",
   over_request_rate_limit: "Too many attempts. Wait a few minutes and try again.",

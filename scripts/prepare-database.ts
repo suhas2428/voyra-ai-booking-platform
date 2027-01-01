@@ -42,6 +42,19 @@ async function waitForApi(url: string, secretKey: string): Promise<void> {
   stop("The tables exist, but the Supabase API cannot see them yet. Deploy again in a minute.");
 }
 
+/** Sign-up works at once only when Supabase does not ask for an email confirmation. */
+async function reportEmailSetting(url: string, publishableKey: string): Promise<void> {
+  const response = await fetch(`${url}/auth/v1/settings`, { headers: { apikey: publishableKey } }).catch(() => null);
+  const settings: unknown = response?.ok ? await response.json() : null;
+  if (typeof settings !== "object" || settings === null || !("mailer_autoconfirm" in settings)) {
+    console.log("Could not read the Supabase sign-up settings.");
+  } else if (settings.mailer_autoconfirm === true) {
+    console.log("Confirm email is off, so new visitors can sign up at once.");
+  } else {
+    console.warn("WARNING: Confirm email is ON in Supabase. New visitors may never get the email, so they cannot sign up. Turn it off under Authentication > Email.");
+  }
+}
+
 async function main(): Promise<void> {
   if (process.env.VERCEL_ENV !== "production") {
     console.log("Not a production deployment, so the database is left alone.");
@@ -49,8 +62,8 @@ async function main(): Promise<void> {
   }
   const settings = supabaseEnv(process.env);
   const missing = Object.entries(settings).filter(([, value]) => !value).map(([name]) => name);
-  const { SUPABASE_URL, SUPABASE_SECRET_KEY } = settings;
-  if (missing.length > 0 || !SUPABASE_URL || !SUPABASE_SECRET_KEY) {
+  const { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, SUPABASE_SECRET_KEY } = settings;
+  if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY || !SUPABASE_SECRET_KEY) {
     stop(`Missing ${missing.join(", ")}. Connect a Supabase database on the project's Storage page, then deploy again.`);
   }
   const databaseUrl = process.env.POSTGRES_URL_NON_POOLING;
@@ -58,6 +71,7 @@ async function main(): Promise<void> {
   else console.log("No POSTGRES_URL_NON_POOLING, so the three SQL files must already have been run by hand.");
   await waitForApi(SUPABASE_URL, SUPABASE_SECRET_KEY);
   run("tsx", ["scripts/seed.ts"]);
+  await reportEmailSetting(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
 }
 
 await main();
