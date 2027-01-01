@@ -312,14 +312,22 @@ Unit tests cover prices, refunds, yes and no answers, Tanglish and the listening
 
 ## Put it online
 
-1. Put this folder in a GitHub repository. `.env.local` is already ignored, so your keys stay private.
-2. At [vercel.com](https://vercel.com), import the repository. Vercel recognises Next.js.
-3. Add `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `SITE_URL` (your Vercel address, such as `https://voyra.vercel.app`) and, for the AI, `GEMINI_API_KEY` and `GEMINI_MODEL` as environment variables, then deploy.
-4. In Supabase, open **Authentication > URL Configuration**. Set the Site URL to the same address and add `https://your-address/**` to the redirect URLs.
+The production build on Vercel creates the tables and the demo data itself, so you do not run any SQL by hand.
+
+1. At [vercel.com](https://vercel.com), import this repository, or open the project if it already exists. A deployment without a database stops with a clear message instead of publishing a broken site.
+2. In the project, open **Storage** and create a **Supabase** database on the free plan. Choose the **Mumbai** region, and connect it to this project for **Production**. Vercel adds the keys for you. Use a **new** database, not one that belongs to another project.
+3. In Supabase (**Open in Supabase** on the same page), turn off **Confirm email** under **Authentication**, in the **Email** provider. Otherwise new visitors cannot finish signing up.
+4. Under **Authentication > URL Configuration**, set the Site URL to your Vercel address.
+5. In Vercel, open **Deployments** and redeploy to production.
+6. For the AI, add `GEMINI_API_KEY` under **Settings > Environment Variables** and redeploy. Without it, Voyra runs in Demo Mode.
+
+Every production deployment also adds missing days of demo data and keeps bookings. **Redeploy on the morning of your demo.**
+
+If you use a Supabase project that was not added through Vercel, add the variables from `.env.example` yourself and run the three SQL files first, as in option A above.
 
 ## Known limits
 
-- Demo data covers 14 days. Without `demo:refresh`, later dates are empty.
+- Demo data covers 14 days. Without `demo:refresh` or a new deployment, later dates are empty.
 - Distances, fares, wait times and landmark positions are approximate. Traffic is not live.
 - Provider buttons open each company's home page, because no public link fills in a trip for all four.
 - A guest who keeps clearing cookies could hold many seats for 5 minutes each. A real product would add rate limits.
@@ -336,7 +344,7 @@ Unit tests cover prices, refunds, yes and no answers, Tanglish and the listening
 | You see | Try |
 | --- | --- |
 | "Missing or invalid environment variables" in the terminal | Fill in every value in `.env.local`, then restart |
-| No buses or films | Run `npm run demo:refresh` |
+| No buses or films | Run `npm run demo:refresh`, or redeploy if the site is on Vercel |
 | "Could not find the function" in the terminal | Run the three SQL files again, in order, in a new project |
 | The **Demo Mode** label stays after you add a key | Check the name `GEMINI_API_KEY` in `.env.local`, then restart |
 | Voyra says the AI is busy | Your free quota is used up. Wait, choose **Use Demo Mode for now**, or finish by hand |

@@ -8,14 +8,14 @@ import { existsSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "../lib/db/database.types";
 import { BOOKING_WINDOW_DAYS, istDateOf, istInstant } from "../lib/domain/time";
+import { supabaseEnv } from "../lib/supabase-env";
 import { CITIES, OPERATORS, slug } from "./data/cities";
 import { generateShows, generateTrips, LAYOUT_SEATS, LAYOUTS, ROUTES, soldSeats } from "./data/generate";
 import { MOVIES, THEATRES } from "./data/movies";
 
 if (existsSync(".env.local")) process.loadEnvFile(".env.local");
 
-const url = process.env.SUPABASE_URL;
-const secretKey = process.env.SUPABASE_SECRET_KEY;
+const { SUPABASE_URL: url, SUPABASE_SECRET_KEY: secretKey } = supabaseEnv(process.env);
 if (!url || !secretKey) {
   console.error("Missing SUPABASE_URL or SUPABASE_SECRET_KEY. Copy .env.example to .env.local and fill it in.");
   process.exit(1);

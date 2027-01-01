@@ -1,5 +1,6 @@
 import "server-only";
 import { z } from "zod";
+import { siteUrl, supabaseEnv } from "./supabase-env";
 
 const DEFAULT_GEMINI_MODEL = "gemini-3.7-flash";
 
@@ -21,7 +22,7 @@ let cached: Env | null = null;
 /** Checked on first use, so a missing key gives one clear message in the server log. */
 export function serverEnv(): Env {
   if (cached) return cached;
-  const parsed = envSchema.safeParse(process.env);
+  const parsed = envSchema.safeParse({ ...process.env, ...supabaseEnv(process.env), SITE_URL: siteUrl(process.env) });
   if (!parsed.success) {
     const names = parsed.error.issues.map((issue) => issue.path.join(".")).join(", ");
     throw new Error(`Missing or invalid environment variables: ${names}. See .env.example.`);
