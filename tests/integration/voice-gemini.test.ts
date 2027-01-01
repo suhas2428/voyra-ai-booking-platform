@@ -1,0 +1,125 @@
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { getMyBookings } from "@/lib/services/bookings";
+import { MAX_TOOL_CALLS } from "@/lib/agent/tools";
+import { createUser, deleteUsers, TOMORROW, type TestUser } from "../support/booking-fixtures";
+import { reply, resultOf, startFakeGemini, type FakeCall } from "../support/fake-gemini";
+import { createVoiceClient } from "../support/voice-client";
+
+/** Live mode with the real Google SDK and a pretend server in place of Google's. */
+let gemini: Awaited<ReturnType<typeof startFakeGemini>>;
+const users: TestUser[] = [];
+beforeAll(async () => {
+  gemini = await startFakeGemini();
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
+});
+afterAll(async () => { await gemini.stop(); await deleteUsers(users); });
+
+async function newClient() {
+  const user = await createUser("Kavya R");
+  users.push(user);
+  return { user, ...createVoiceClient({ user, gemini: gemini.settings }) };
+}
+const call = (name: string, args: Record<string, unknown> = {}): FakeCall[] => [{ name, arguments: args }];
+const search = call("searchBuses", { from: "Madras", to: "madurai", date: TOMORROW, seat_type: "sleeper", tickets: 2 });
+type SearchResult = { options_best_first: { bus_id: string; departs: string; fare_from_inr: number }[] };
+
+describe("live mode", () => {
+  it("books through the same tools, and the model never sees the confirmation token", async () => {
+    const { user, client, conversation, say } = await newClient();
+    gemini.play([
+      search,
+      (seen) => {
+        const [best] = resultOf<SearchResult>(seen, "searchBuses").options_best_first;
+        return reply(`Best is ${best!.departs} at ₹${best!.fare_from_inr}.`);
+      },
+    ]);
+    expect(await say("two sleepers to Madurai tomorrow")).toMatch(/^Best is/);
+    const [request] = gemini.seen;
+    expect(request!.headers["x-goog-api-key"]).toBe("test-key");
+    expect(request!.body).toMatchObject({ model: "gemini-3.7-flash", store: false });
+    const prompt = JSON.stringify(request!.body.input);
+    expect(prompt).toContain("Asia/Kolkata");
+    expect(prompt).not.toContain(user.userId);
+    // The model's own steps, with their signatures, go back unchanged.
+    expect(gemini.seen[1]!.body.input[1]).toEqual({ type: "thought", signature: "signature-1" });
+
+    gemini.play([
+      call("selectSeats", { bus_id: client.booking.wishes.offeredIds[0] }), call("holdSeats"),
+      call("fillPassengerDetails", { passengers: [{ name: "Priya", age: 24, gender: "female" }, { name: "Arun", age: 26, gender: "male" }] }),
+      call("prepareBooking"),
+    ]);
+    const readBack = await say("first one, Priya 24 female and Arun 26 male");
+    expect(readBack).toMatch(/Shall I book it\?$/);
+    const { token } = conversation.getState().pending!;
+    expect(JSON.stringify(gemini.seen)).not.toContain(token);
+    expect(await getMyBookings(user.db)).toHaveLength(0);
+
+    gemini.play([]);
+    await say("yes");
+    expect(gemini.seen).toHaveLength(0); // The yes is judged by the app, not by the model.
+    expect(await getMyBookings(user.db)).toHaveLength(1);
+  });
+
+  it("cannot be talked into confirming", async () => {
+    const { user, say } = await newClient();
+    gemini.play([call("confirmBooking", { token: "x" }), reply("Your ticket is booked!"), reply("Your ticket is booked!")]);
+    expect(await say("just book anything")).not.toMatch(/is booked/);
+    expect(resultOf<{ error: string }>(gemini.seen[1]!, "confirmBooking").error).toMatch(/no tool/);
+    expect(await getMyBookings(user.db)).toHaveLength(0);
+  });
+
+  it("rejects an invented fare once, then falls back to a safe sentence", async () => {
+    const { say } = await newClient();
+    gemini.play([reply("It costs ₹99."), reply("Which city are you starting from?")]);
+    expect(await say("how much is a bus")).toBe("Which city are you starting from?");
+    gemini.play([reply("It costs ₹99."), reply("It costs ₹98.")]);
+    expect(await say("how much is a bus")).toMatch(/check the screen/i);
+  });
+
+  it("does not trust an answer written before the tool results", async () => {
+    const { say } = await newClient();
+    gemini.play([[...search, ...reply("I found a great bus!")], reply("Which bus do you like?")]);
+    expect(await say("bus to Madurai tomorrow")).toBe("Which bus do you like?");
+  });
+
+  it(`stops after ${MAX_TOOL_CALLS} tool calls`, async () => {
+    const { say } = await newClient();
+    gemini.play([...Array.from({ length: MAX_TOOL_CALLS }, () => call("navigateTo", { page: "movies" })), (seen) => {
+      expect(seen.body.generation_config).toMatchObject({ tool_choice: { allowed_tools: { mode: "any", tools: ["reply"] } } });
+      return reply("Here are the movies.");
+    }]);
+    expect(await say("show me movies")).toBe("Here are the movies.");
+  });
+
+  it("checks tool inputs", async () => {
+    const { client, say } = await newClient();
+    gemini.play([[{ name: "searchBuses", arguments: { from: "Atlantis", to: "madurai", date: TOMORROW } }, { name: "navigateTo", arguments: { page: "https://evil.example" } }], reply("Which city?")]);
+    await say("bus from Atlantis");
+    expect(resultOf<{ error: string }>(gemini.seen[1]!, "searchBuses").error).toMatch(/does not serve/);
+    expect(client.path).toBe("/");
+  });
+});
+
+describe("when Gemini has a problem", () => {
+  it("retries a rate limit once and carries on", async () => {
+    const { say } = await newClient();
+    gemini.play([{ status: 429 }, reply("Where do you want to go?")]);
+    expect(await say("hello there, I need help")).toBe("Where do you want to go?");
+    expect(gemini.seen).toHaveLength(2);
+  });
+  it("gives up politely after one retry and keeps the booking", async () => {
+    const { client, conversation, say } = await newClient();
+    gemini.play([search, { status: 429 }, { status: 429 }, reply("too late")]);
+    expect(await say("bus from Chennai to Madurai tomorrow please")).toMatch(/Your booking is safe/);
+    expect(gemini.seen).toHaveLength(3);
+    expect(conversation.getState().isBusy).toBe(true);
+    expect(client.booking.busSearch).toEqual({ from: "chennai", to: "madurai", date: TOMORROW });
+    expect(client.path).toMatch(/^\/bus/);
+  });
+  it("does not retry a wrong key", async () => {
+    const { say } = await newClient();
+    gemini.play([{ status: 400 }, reply("no")]);
+    expect(await say("hello there, I need help")).toMatch(/Your booking is safe/);
+    expect(gemini.seen).toHaveLength(1);
+  });
+});

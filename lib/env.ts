@@ -1,0 +1,37 @@
+import "server-only";
+import { z } from "zod";
+
+const DEFAULT_GEMINI_MODEL = "gemini-3.7-flash";
+
+const envSchema = z.object({
+  SUPABASE_URL: z.url(),
+  SUPABASE_PUBLISHABLE_KEY: z.string().min(20),
+  SUPABASE_SECRET_KEY: z.string().min(20),
+  SITE_URL: z.url().default("http://localhost:3000"),
+  // Without a key, Voyra runs in Demo Mode.
+  GEMINI_API_KEY: z.string().trim().optional(),
+  GEMINI_MODEL: z.string().trim().optional().transform((model) => model || DEFAULT_GEMINI_MODEL),
+  // Only the automated tests set this, to talk to a pretend Gemini.
+  GEMINI_BASE_URL: z.url().optional(),
+});
+
+type Env = z.infer<typeof envSchema>;
+let cached: Env | null = null;
+
+/** Checked on first use, so a missing key gives one clear message in the server log. */
+export function serverEnv(): Env {
+  if (cached) return cached;
+  const parsed = envSchema.safeParse(process.env);
+  if (!parsed.success) {
+    const names = parsed.error.issues.map((issue) => issue.path.join(".")).join(", ");
+    throw new Error(`Missing or invalid environment variables: ${names}. See .env.example.`);
+  }
+  cached = parsed.data;
+  return cached;
+}
+
+/** Null means Demo Mode. */
+export function geminiSettings(): { apiKey: string; model: string; baseUrl?: string | undefined } | null {
+  const { GEMINI_API_KEY, GEMINI_MODEL, GEMINI_BASE_URL } = serverEnv();
+  return GEMINI_API_KEY ? { apiKey: GEMINI_API_KEY, model: GEMINI_MODEL, baseUrl: GEMINI_BASE_URL } : null;
+}
