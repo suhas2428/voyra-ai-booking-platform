@@ -106,9 +106,10 @@ Without a key, Voyra runs in **Demo Mode**: scripted replies that book real demo
 
    ```text
    GEMINI_API_KEY=your-key
-   GEMINI_MODEL=gemini-3.8-flash
-   GEMINI_BACKUP_MODEL=gemini-3.5-flash-lite
+   GEMINI_MODEL=gemini-3.5-flash-lite
+   GEMINI_BACKUP_MODEL=gemini-3.8-flash
    GEMINI_VOICE_MODEL=gemini-3.8-flash-lite-tts
+   GEMINI_BACKUP_VOICE_MODEL=gemini-3.8-flash-tts
    ```
 
 Google retires models often, so if you see errors, check its [list of retired models](https://ai.google.dev/gemini-api/docs/deprecations) and change the name. Check which models have free quota, and how much, in AI Studio. On the free tier Google may use your text to improve its products, so use made-up names in demos.
@@ -117,10 +118,15 @@ Google retires models often, so if you see errors, check its [list of retired mo
 
 | | Voice | Tamil |
 | --- | --- | --- |
-| With a Gemini key | [Gemini text to speech](https://ai.google.dev/gemini-api/docs/speech-generation), one warm voice for both languages | On every device |
-| Without a key, or when the free quota is used up | The clearest voice on your device | Only if the device has a Tamil voice. If not, Voyra speaks English and the panel says so |
+| Questions that never change, such as "எந்த ஊருக்குப் போகணும்?" | Recordings of the natural voice, in `public/voice` | On every device, with or without a key |
+| Answers that change, such as prices and times, with a Gemini key | The same voice, live, from [Gemini text to speech](https://ai.google.dev/gemini-api/docs/speech-generation) | On every device, until the free limit is used up |
+| The same answers without a key, or after the limit | The clearest voice on your device | Only if the device has a Tamil voice. If not, Voyra reads them in English and the panel says so |
 
-Without a key, add a Tamil voice yourself: in Windows, under the Narrator voice settings (Microsoft lists [Valluvar](https://support.microsoft.com/en-us/help/22805) for Tamil), and on Android, in the text-to-speech settings. Microsoft Edge may offer more voices than Chrome, so try it too. For a richer but slower voice, set `GEMINI_VOICE_MODEL=gemini-3.8-flash-tts`.
+**The free limits are small.** Google's own messages in January 2027 named these: 3 natural answers a minute and 10 a day from the Lite voice model, 15 requests a minute for the Flash-Lite AI model, and 5 a minute and 20 a day for the Flash AI model. They restart at midnight Pacific time. One booking uses about 4 live answers, and there are two voice models, so expect a few bookings a day in the natural voice. **Do not use them up just before your demo.** When they run out, every booking still works.
+
+If you change one of the fixed sentences, a test fails until you record it again: `npm run voice:record -- https://your-site.vercel.app` (needs [ffmpeg](https://ffmpeg.org)).
+
+Without a key, add a Tamil voice yourself: in Windows, under the Narrator voice settings (Microsoft lists [Valluvar](https://support.microsoft.com/en-us/help/22805) for Tamil), and on Android, in the text-to-speech settings. Microsoft Edge may offer more voices than Chrome, so try it too. 
 
 ## Send tickets on WhatsApp
 
@@ -369,7 +375,7 @@ Anyone can change what their browser sends, so it sends seat numbers only and th
 Booking rules live in one place. Pages and the voice agent both call it, so they cannot disagree. That is how we added Phase 2 without rebuilding the pages.
 
 **9. What happens if Gemini is busy, or the browser has no speech recognition?**
-The server asks a lighter Gemini model once. If that is busy too, Voyra's own rules answer that sentence and the panel says so, so the booking can still be finished by voice. A busy model is left alone for a minute. Without speech recognition, the text box uses the same agent.
+The server asks a second Gemini model once. If that is busy too, Voyra's own rules answer that sentence and the panel says so, so the booking can still be finished by voice. A busy model is left alone for a minute. Without speech recognition, the text box uses the same agent.
 
 **10. How did you test it?**
 Unit tests cover prices, refunds, yes and no answers, Tamil, Tanglish and the listening cycle. Database tests cover races, expiry, privacy, the six conversations and four conversations in Tamil. A pretend Gemini server tests rate limits and invented prices. Browser tests complete bookings by hand and through Voyra's text box, with a pretend microphone, on desktop and on a 360px phone. The real microphone is checked by hand with the checklist above.
@@ -402,7 +408,7 @@ If you use a Supabase project that was not added through Vercel, add the variabl
 - Provider buttons open each company's home page, because no public link fills in a trip for all four.
 - A guest who keeps clearing cookies could hold many seats for 5 minutes each. A real product would add rate limits.
 - Speech recognition depends on the browser. Chrome and Edge work best, and Chrome sends your voice to Google to turn it into text. Names and places can be misheard, so read the summary before you say yes.
-- The Gemini voice has a free daily limit. After that, the device's own voice speaks.
+- The live Gemini voice has a small free limit for each day. After that, the device's own voice reads the answers that change, so you may hear two voices.
 - Demo Mode understands common ways to ask for a booking, not free conversation.
 - The limit on AI turns is kept in memory, so on Vercel each server copy counts separately. It slows misuse but does not fully stop it.
 - Reloading the page clears the conversation. The booking stays in that tab.
