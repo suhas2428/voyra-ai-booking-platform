@@ -10,7 +10,7 @@ import { VoyraPanel } from "./voyra-panel";
 /** The microphone on every page. It opens the panel and starts listening with one tap. */
 export function VoyraDock({ isLoggedIn, isLive }: { isLoggedIn: boolean; isLive: boolean }) {
   const router = useRouter();
-  const [voyra] = useState(() => createVoyraClient(router));
+  const [voyra] = useState(() => createVoyraClient(router, isLive));
   const [openedWith, setOpenedWith] = useState<"mic" | "keyboard" | null>(null);
   const micButton = useRef<HTMLButtonElement>(null);
   useContinueAfterLogin(voyra, isLoggedIn);

@@ -1,10 +1,11 @@
-import type { Result } from "@/lib/services/errors";
+import type { Result, ServiceError } from "@/lib/services/errors";
 import { buildCheckoutRequest, checkoutKey } from "@/lib/store/checkout-request";
 import type { BookingAction, BookingData, LocalPrepared } from "@/lib/store/booking-state";
-import { isOnlyNo, readAnswer } from "./confirmation";
-import { detectStyle, say, type Phrase, type Reply, type SpeechLanguage, type Style } from "./language";
+import { isOnlyNo, isRepeatRequest, readAnswer } from "./confirmation";
+import { errorPhrase } from "./error-phrases";
+import { defaultStyle, detectStyle, say, type Phrase, type Reply, type SpeechLanguage, type Style } from "./language";
 import {
-  bookedPhrase, bookingReadBack, cancelledPhrase, NOT_BOOKED, PENDING_EXPIRED, withSpokenCode,
+  bookedPhrase, bookingReadBack, cancelledPhrase, NOT_BOOKED, PENDING_EXPIRED,
 } from "./read-back";
 import { MAX_HISTORY, MAX_MESSAGE_LENGTH, type BookingSnapshot, type Pending, type TurnRequest, type TurnResponse, type VoyraMode } from "./types";
 
@@ -34,10 +35,10 @@ export interface ConversationState {
 const CHANGED_MEANWHILE: Phrase = {
   en: "The booking changed on the screen, so nothing is booked yet. Ask me to check it again.",
   tanglish: "Screen la booking maariduchu, so innum book pannala. Marupadiyum check panna sollunga.",
-  ta: "திரையில் விவரங்கள் மாறியுள்ளன, அதனால் இன்னும் புக் செய்யவில்லை. மீண்டும் சரிபார்க்கச் சொல்லுங்கள்.",
+  ta: "ஸ்க்ரீன்ல விவரம் மாறியிருக்கு, அதனால இன்னும் புக் பண்ணல. மறுபடியும் சரிபார்க்கச் சொல்லுங்க.",
 };
 const LOGGED_IN: Phrase = {
-  en: "You are logged in. What would you like to book?", tanglish: "Login aayiduchu. Enna book pannanum?", ta: "லாகின் ஆகிவிட்டது. என்ன புக் செய்ய வேண்டும்?",
+  en: "You are logged in. What would you like to book?", tanglish: "Login aayiduchu. Enna book pannanum?", ta: "லாகின் ஆயிடுச்சு. என்ன புக் பண்ணணும்?",
 };
 const SEAT_MAP = /^\/(bus|shows)\/[^/?]+$/;
 const KEPT_LINES = 40;
@@ -62,7 +63,8 @@ export class Conversation {
   private state: ConversationState = { lines: [], pending: null, mode: null, isBusy: false };
   private readonly listeners = new Set<() => void>();
   private nextLineId = 1;
-  private style: Style = "en";
+  private style: Style | null = null;
+  private lastReply: Reply | null = null;
   /** What to do after the traveller logs in. */
   private afterLogin: { kind: "review" | "nothing" } | { kind: "repeat"; message: string } | null = null;
 
@@ -78,8 +80,10 @@ export class Conversation {
   async send(message: string): Promise<Reply> {
     const text = message.trim().slice(0, MAX_MESSAGE_LENGTH);
     const history = this.history();
-    this.style = detectStyle(text, this.earlierMessages());
+    this.style = detectStyle(text, this.earlierMessages(), defaultStyle(this.host.settings().recognition));
     this.addLine("user", text);
+    // Hearing the question again changes nothing, so a waiting confirmation stays open.
+    if (this.lastReply && isRepeatRequest(text)) return this.answer(this.lastReply);
     this.afterLogin = null;
 
     const { pending } = this.state;
@@ -100,10 +104,10 @@ export class Conversation {
     if (!pending || pending.endsAtMs <= Date.now()) return this.speak(PENDING_EXPIRED);
     if (pending.kind === "cancel") {
       const result = await this.host.confirmCancellation(pending.token);
-      if (!result.ok) return this.speakPlain(result.error.message);
+      if (!result.ok) return this.speakError(result.error);
       const { code, refundInr } = result.data;
       this.host.navigate(`/bookings/${code}`);
-      return this.speakWithCode(cancelledPhrase(code, refundInr), code);
+      return this.speak(cancelledPhrase(code, refundInr));
     }
 
     const booking = this.host.booking();
@@ -111,9 +115,9 @@ export class Conversation {
     const isUnchanged = request !== null && booking.prepared?.token === pending.token && booking.prepared.requestKey === checkoutKey(request);
     if (!isUnchanged) return this.speak(CHANGED_MEANWHILE);
     const result = await this.host.confirmBooking(pending.token);
-    if (!result.ok) return this.speakPlain(result.error.message);
+    if (!result.ok) return this.speakError(result.error);
     this.host.showTicket(result.data.code);
-    return this.speakWithCode(bookedPhrase(result.data.code), result.data.code);
+    return this.speak(bookedPhrase(result.data.code));
   }
 
   /** The No button, or a clear no. */
@@ -151,8 +155,8 @@ export class Conversation {
 
   private async askServer(message: string, history: TurnRequest["history"]): Promise<Reply> {
     const result = await this.host.ask({ message, history, booking: toSnapshot(this.host.booking()), ...this.host.settings() });
-    if (!result.ok) return this.speakPlain(result.error.message);
-    const { actions, pending, displayText, speechText, speechLanguage, style, mode, isBusy } = result.data;
+    if (!result.ok) return this.speakError(result.error);
+    const { actions, pending, displayText, speechText, speechLanguage, englishText, style, mode, isBusy } = result.data;
     this.style = style;
     for (const action of actions) {
       if (action.type === "navigate") continue;
@@ -164,24 +168,20 @@ export class Conversation {
     // Only the last page stays open. A seat map on the way is shown for a moment, so the seats are seen lighting up.
     if (last) this.host.navigate(last, pages.slice(0, -1).findLast((path) => SEAT_MAP.test(path)));
     this.update({ pending, mode, isBusy });
-    this.addLine("voyra", displayText);
-    return { displayText, speechText, speechLanguage };
+    return this.answer({ displayText, speechText, speechLanguage, englishText });
   }
 
   private speak(phrase: Phrase): Reply {
-    const reply = say(phrase, this.style, this.host.settings().hasTamilVoice);
+    const { hasTamilVoice, recognition } = this.host.settings();
+    return this.answer(say(phrase, this.style ?? defaultStyle(recognition), hasTamilVoice));
+  }
+  private speakError(error: ServiceError): Reply {
+    return this.speak(errorPhrase(error));
+  }
+  private answer(reply: Reply): Reply {
+    this.lastReply = reply;
     this.addLine("voyra", reply.displayText);
     return reply;
-  }
-  private speakWithCode(phrase: Phrase, code: string): Reply {
-    const { hasTamilVoice } = this.host.settings();
-    const shown = say(phrase, this.style, hasTamilVoice);
-    this.addLine("voyra", shown.displayText);
-    return { ...shown, speechText: say(withSpokenCode(phrase, code), this.style, hasTamilVoice).speechText };
-  }
-  /** Service messages are written in simple English. */
-  private speakPlain(message: string): Reply {
-    return this.speak({ en: message, tanglish: message, ta: message });
   }
 
   private history(): TurnRequest["history"] {

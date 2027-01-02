@@ -36,7 +36,7 @@ describe("live mode", () => {
     expect(await say("two sleepers to Madurai tomorrow")).toMatch(/^Best is/);
     const [request] = gemini.seen;
     expect(request!.headers["x-goog-api-key"]).toBe("test-key");
-    expect(request!.body).toMatchObject({ model: "gemini-3.7-flash", store: false });
+    expect(request!.body).toMatchObject({ model: "gemini-3.8-flash", store: false });
     const prompt = JSON.stringify(request!.body.input);
     expect(prompt).toContain("Asia/Kolkata");
     expect(prompt).not.toContain(user.userId);

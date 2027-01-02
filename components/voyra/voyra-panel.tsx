@@ -25,11 +25,18 @@ const PROBLEMS: Record<VoiceProblem, string> = {
   unsupported: "This browser cannot listen. Chrome can. You can type everything below instead.",
   silence: "Voyra stopped after 60 seconds of silence. Nothing was booked. Tap the mic to go on.",
 };
-const EXAMPLES = [
-  "Naalaiku night Chennai la irunthu Madurai ku rendu sleeper ticket book pannu",
-  "Innaiku evening Coimbatore la oru padam, moonu ticket, middle row",
-  "Ippo T Nagar la irunthu Guindy ku bike venum, entha app best?",
-];
+const EXAMPLES: Record<SpeechLanguage, string[]> = {
+  "en-IN": [
+    "Naalaiku night Chennai la irunthu Madurai ku rendu sleeper ticket book pannu",
+    "Innaiku evening Coimbatore la oru padam, moonu ticket, middle row",
+    "Ippo T Nagar la irunthu Guindy ku bike venum, entha app best?",
+  ],
+  "ta-IN": [
+    "நாளைக்கு நைட்டு சென்னையில இருந்து மதுரைக்கு ரெண்டு ஸ்லீப்பர் டிக்கெட் புக் பண்ணு",
+    "இன்னைக்கு சாயங்காலம் கோயம்புத்தூர்ல ஒரு படம், மூணு டிக்கெட், நடு வரிசை",
+    "இப்போ டி நகர்ல இருந்து கிண்டிக்கு பைக் வேணும், எந்த ஆப் பெஸ்ட்?",
+  ],
+};
 
 interface VoyraPanelProps { voyra: VoyraClient; isLive: boolean; startsTyping: boolean; onClose: () => void }
 
@@ -38,12 +45,19 @@ export function VoyraPanel({ voyra, isLive, startsTyping, onClose }: VoyraPanelP
   const voice = useSyncExternalStore(session.subscribe, session.getState, session.getState);
   const talk = useSyncExternalStore(conversation.subscribe, conversation.getState, conversation.getState);
   const [isDemoChosen, setIsDemoChosen] = useState(false);
+  const [language, setLanguage] = useState<SpeechLanguage>(voyra.savedLanguage);
+  const hasTamilVoice = useSyncExternalStore(voyra.watchVoices, voyra.hasTamilVoice, () => true);
   const panel = usePanelHeight();
   const isDemo = !isLive || isDemoChosen;
 
   function chooseDemo(useDemo: boolean) {
     voyra.setDemo(useDemo);
     setIsDemoChosen(useDemo);
+  }
+
+  function chooseLanguage(next: SpeechLanguage) {
+    setLanguage(next);
+    voyra.setLanguage(next);
   }
 
   /** For buttons that disappear when pressed, so keyboard users stay inside the panel. */
@@ -62,7 +76,7 @@ export function VoyraPanel({ voyra, isLive, startsTyping, onClose }: VoyraPanelP
             {isDemo && <span className="rounded-[4px] bg-paper px-1.5 text-[0.86rem] font-bold text-ink">Demo Mode<span className="max-sm:sr-only">: scripted replies</span></span>}
           </p>
           <div className="flex items-center gap-1">
-            <LanguageSwitch voyra={voyra} />
+            <LanguageSwitch language={language} onChange={chooseLanguage} />
             <button type="button" onClick={onClose} aria-label="End and close Voyra" className="grid size-11 place-items-center rounded-control hover:bg-ink-raised"><CloseIcon className="size-6" /></button>
           </div>
         </div>
@@ -72,12 +86,15 @@ export function VoyraPanel({ voyra, isLive, startsTyping, onClose }: VoyraPanelP
           <div className="relative flex min-w-0 flex-1 items-center gap-4 overflow-hidden md:bg-ink-raised md:px-4 md:py-2">
             <Beam status={voice.status} />
             <MicButton voice={voice} onTap={() => session.tapMic()} />
-            <Transcript lines={talk.lines} voice={voice} onExample={(text) => runFromButton(() => session.submit(text))} />
+            <Transcript lines={talk.lines} voice={voice} language={language} onExample={(text) => runFromButton(() => session.submit(text))} />
           </div>
           <BookingStub />
         </div>
 
         {voice.problem && <p role="alert" className="border-l-4 border-vermilion pl-3 text-[0.95rem]">{PROBLEMS[voice.problem]}</p>}
+        {language === "ta-IN" && !hasTamilVoice && (
+          <p className="border-l-4 border-amber pl-3 text-[0.95rem]">This device has no Tamil voice, so Voyra understands Tamil but speaks English. To hear Tamil, add a Tamil voice in your device&apos;s speech settings, or try Microsoft Edge.</p>
+        )}
         {talk.isBusy && !isDemo && <p className="text-[0.95rem]">The AI is busy. <button type="button" onClick={() => chooseDemo(true)} className="min-h-8 font-bold underline underline-offset-4">Use Demo Mode for now</button></p>}
         {isLive && isDemoChosen && <p className="text-[0.95rem]">Replies are scripted now. <button type="button" onClick={() => chooseDemo(false)} className="min-h-8 font-bold underline underline-offset-4">Go back to the AI</button></p>}
 
@@ -93,7 +110,7 @@ export function VoyraPanel({ voyra, isLive, startsTyping, onClose }: VoyraPanelP
         )}
         <TextBox isWaiting={voice.status === "thinking"} startsFocused={startsTyping} onSend={(text) => void session.submit(text)} />
         <p className="text-[0.84rem] leading-snug text-mist max-sm:sr-only">
-          Your browser may send your voice to its maker to turn it into text{isDemo ? "" : ", and your words go to Google Gemini"}. Never say passwords or OTPs.
+          Your browser may send your voice to its maker to turn it into text{isLive ? ", and your words and Voyra's answers go to Google Gemini" : ""}. Never say passwords or OTPs.
         </p>
       </div>
     </section>
@@ -127,7 +144,7 @@ function MicButton({ voice, onTap }: { voice: VoiceState; onTap: () => void }) {
   );
 }
 
-function Transcript({ lines, voice, onExample }: { lines: ReturnType<Conversation["getState"]>["lines"]; voice: VoiceState; onExample: (text: string) => void }) {
+function Transcript({ lines, voice, language, onExample }: { lines: ReturnType<Conversation["getState"]>["lines"]; voice: VoiceState; language: SpeechLanguage; onExample: (text: string) => void }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     // A long answer is shown from its first word; the browser stops at the end for short ones.
@@ -140,7 +157,7 @@ function Transcript({ lines, voice, onExample }: { lines: ReturnType<Conversatio
       <div className="relative min-w-0 flex-1 py-1">
         <p className="board-sm text-[1.2rem]">Where to? Say it in Tamil, English or Tanglish.</p>
         <ul className="no-scrollbar mt-1.5 flex gap-2 overflow-x-auto py-1 md:flex-wrap" aria-label="Examples">
-          {EXAMPLES.map((text) => (
+          {EXAMPLES[language].map((text) => (
             <li key={text} className="shrink-0 md:shrink"><button type="button" onClick={() => onExample(text)} className="min-h-10 max-w-[17rem] rounded-control border border-mist/60 bg-ink/60 px-3 py-1 text-left text-[0.9rem] leading-snug hover:bg-ink md:max-w-none">{text}</button></li>
           ))}
         </ul>
@@ -166,15 +183,14 @@ const LANGUAGES: { value: SpeechLanguage; label: string; name: string }[] = [
   { value: "ta-IN", label: "தமிழ்", name: "Listen in Tamil" }, { value: "en-IN", label: "English", name: "Listen in English" },
 ];
 
-function LanguageSwitch({ voyra }: { voyra: VoyraClient }) {
-  const [language, setLanguage] = useState<SpeechLanguage>(voyra.savedLanguage);
+function LanguageSwitch({ language, onChange }: { language: SpeechLanguage; onChange: (language: SpeechLanguage) => void }) {
   const name = useId();
   return (
     <fieldset className="flex rounded-control border border-ink-line">
       <legend className="sr-only">Listening language</legend>
       {LANGUAGES.map(({ value, label, name: description }) => (
         <label key={value} title={description} className="grid min-h-10 cursor-pointer place-items-center rounded-control px-2.5 text-[0.92rem] font-bold has-checked:bg-paper has-checked:text-ink has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-amber">
-          <input type="radio" name={name} value={value} checked={language === value} onChange={() => { setLanguage(value); voyra.setLanguage(value); }} className="sr-only" />{label}
+          <input type="radio" name={name} value={value} checked={language === value} onChange={() => onChange(value)} className="sr-only" />{label}
         </label>
       ))}
     </fieldset>

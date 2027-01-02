@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { hear, hearPassengers, mergePassengers, type Catalogue, type Heard } from "@/lib/agent/demo/hear";
-import { detectStyle, say, toSpeech } from "@/lib/agent/language";
+import { detectStyle, say } from "@/lib/agent/language";
+import { toSpeech } from "@/lib/agent/pronounce";
 import { CITIES, slug } from "@/scripts/data/cities";
 import { MOVIES } from "@/scripts/data/movies";
 
@@ -39,7 +40,8 @@ describe("names and nicknames", () => {
     ["Maduraikku Chennaila irundhu", "chennai", "madurai"],
     ["சென்னையில இருந்து மதுரைக்கு", "chennai", "madurai"],
     ["கோவையிலிருந்து சென்னைக்கு பஸ்", "coimbatore", "chennai"],
-    ["கோயம்புத்தூர்ல இருந்து சேலத்துக்கு", "coimbatore", null],
+    ["கோயம்புத்தூர்ல இருந்து சேலத்துக்கு", "coimbatore", "salem"],
+    ["திருச்சிலேர்ந்து மதுரைக்கு", "tiruchirappalli", "madurai"],
   ])("%s", (text, from, to) => {
     expect(heard(text)).toMatchObject(to ? { from, to } : { from });
   });
@@ -107,8 +109,8 @@ describe("speaking", () => {
     expect(detectStyle("I want a bus to Madurai")).toBe("en");
   });
   it("speaks Tamil script only when the device has a Tamil voice", () => {
-    expect(say(phrase, "tanglish", true)).toEqual({ displayText: "Mothham ₹1,140.", speechText: "மொத்தம் 1140 ரூபாய், இரவு 9:35 மணி.", speechLanguage: "ta-IN" });
-    expect(say(phrase, "tanglish", false)).toEqual({ displayText: "Mothham ₹1,140.", speechText: "Total 1140 rupees at 9:35 PM.", speechLanguage: "en-IN" });
+    expect(say(phrase, "tanglish", true)).toEqual({ displayText: "Mothham ₹1,140.", speechText: "மொத்தம் ஆயிரத்தி நூத்தி நாற்பது ரூபாய், ராத்திரி ஒம்பது மணி முப்பத்தி அஞ்சு நிமிஷம்.", speechLanguage: "ta-IN", englishText: "Total 1140 rupees at 9:35 PM." });
+    expect(say(phrase, "tanglish", false)).toEqual({ displayText: "Mothham ₹1,140.", speechText: "Total 1140 rupees at 9:35 PM.", speechLanguage: "en-IN", englishText: "Total 1140 rupees at 9:35 PM." });
   });
   it("reads amounts as words", () => expect(toSpeech("₹2,184", "en-IN")).toBe("2184 rupees"));
 });

@@ -1,4 +1,5 @@
 import type { City, Movie, Place } from "@/lib/domain/types";
+import { tamilSpellings } from "./tamil/names";
 
 /** Finds cities, places and films in what people say: "Madras", "Kovai", "சென்னை", "T nagar". */
 interface Named { id: string; name: string; nameTa?: string; aliases: string[] }
@@ -12,7 +13,10 @@ export function simplify(text: string): string {
 const stem = (name: string) => simplify(name).replace(/\u0BCD$/, "");
 
 function allNames(item: Named): string[] {
-  return [item.name, ...(item.nameTa ? [item.nameTa] : []), ...item.aliases].map(stem).filter(Boolean);
+  const names = [item.name, ...(item.nameTa ? [item.nameTa] : []), ...item.aliases, ...tamilSpellings(item.name)];
+  // A final ம் changes before an ending: சேலம் + க்கு is சேலத்துக்கு.
+  const changed = names.filter((name) => name.endsWith("ம்")).map((name) => simplify(name).replace(/ம்$/, "த்"));
+  return [...new Set([...names.map(stem), ...changed])].filter(Boolean);
 }
 
 /** Number of single-letter edits between two words, stopping early once it is above the limit. */
@@ -36,13 +40,16 @@ export function findByName<T extends Named>(items: readonly T[], text: string): 
   return items.find((item) => allNames(item).some((name) => name.length >= MIN_FUZZY_LENGTH && isWithinOneEdit(name, wanted))) ?? null;
 }
 
+/** Words in film titles that people also say for other reasons, as in "the last option". */
+const COMMON_WORDS = new Set(["night", "kadaisi", "கடைசி", "நைட்", "signal"]);
+
 export function findMovie(movies: readonly Movie[], text: string): Movie | null {
   const wanted = simplify(text);
-  const named = movies.map((movie) => ({ movie, names: [movie.title, movie.titleTa].map(simplify) }));
+  const named = movies.map((movie) => ({ movie, names: [movie.title, movie.titleTa, ...tamilSpellings(movie.title)].map(simplify) }));
   const whole = named.find(({ movie, names }) => movie.id === text || names.some((name) => wanted.includes(name) || name === wanted));
   if (whole) return whole.movie;
   // "Malligai" is enough for "Malligai Express". Short words are skipped because they are too common.
-  const words = wanted.split(" ").filter((word) => word.length >= MIN_FUZZY_LENGTH && word !== "night");
+  const words = wanted.split(" ").filter((word) => word.length >= MIN_FUZZY_LENGTH && !COMMON_WORDS.has(word));
   const partial = named.filter(({ names }) => names.some((name) => name.split(" ").some((part) => words.includes(part))));
   return partial.length === 1 ? partial[0]!.movie : null;
 }
@@ -50,10 +57,10 @@ export function findMovie(movies: readonly Movie[], text: string): Movie | null 
 export type Direction = "from" | "to" | null;
 export interface Mention<T> { item: T; direction: Direction; start: number; end: number }
 
-const FROM_AFTER = /^(?:\s*(?:y?i?la|le)?\s*(?:irunt?h?u|irundh?u|rundhu|lerndhu|lendhu|nerndhu)|[\p{L}\p{M}]{0,4}\s?(?:லிருந்து|லேருந்து|இருந்து|ருந்து))/u;
-const TO_AFTER = /^(?:\s*(?:u?kku|ukku|ku)(?![a-z])|[\p{L}\p{M}]{0,2}\s?க்கு)/u;
-const FROM_BEFORE = /(?:^|\s)from\s$/;
-const TO_BEFORE = /(?:^|\s)(?:to|towards)\s$/;
+const FROM_AFTER = /^(?:\s*(?:y?i?la|le)?\s*(?:irunt?h?u|irundh?u|rundhu|lerndhu|lendhu|nerndhu)|[\p{L}\p{M}]{0,4}\s?(?:லிருந்து|லேருந்து|லேர்ந்து|லேந்து|இருந்து|ருந்து|ர்ந்து))/u;
+const TO_AFTER = /^(?:\s*(?:u?kku|ukku|ku)(?![a-z])|[\p{L}\p{M}]{0,4}\s?க்(?:கு|கி)(?![\p{L}\p{M}]))/u;
+const FROM_BEFORE = /(?:^|\s)(?:from|ஃப்ரம்|ப்ரம்)\s$/;
+const TO_BEFORE = /(?:^|\s)(?:to|towards|டு|டூ)\s$/;
 
 function directionAt(text: string, start: number, end: number): Direction {
   const before = text.slice(0, start);

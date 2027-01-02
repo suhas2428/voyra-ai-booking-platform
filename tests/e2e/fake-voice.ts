@@ -38,7 +38,7 @@ export async function installFakeVoice(page: Page, { hasTamilVoice = false } = {
       SpeechSynthesisUtterance: class { text: string; voice = null; lang = ""; onend = null; onerror = null; constructor(text: string) { this.text = text; } },
     });
     Object.defineProperty(window, "speechSynthesis", { value: {
-      getVoices: () => voices, cancel: () => {},
+      getVoices: () => voices, cancel: () => {}, addEventListener: () => {}, removeEventListener: () => {},
       speak: (next: { text: string; onend: (() => void) | null }) => { window.fakeVoice.spoken.push(next.text); utterance = next; },
     } });
   }, hasTamilVoice);

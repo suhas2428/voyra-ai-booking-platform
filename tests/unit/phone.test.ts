@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { toSpeech } from "@/lib/agent/language";
-import { formatPhone, normalisePhone, takePhone } from "@/lib/domain/phone";
+import { toSpeech } from "@/lib/agent/pronounce";
+import { formatPhone, isMidNumber, normalisePhone, takePhone } from "@/lib/domain/phone";
 
 const PHONE = "+919876543210";
 
@@ -17,8 +17,13 @@ describe("typed WhatsApp numbers", () => {
   });
   it("is shown in groups and spoken digit by digit", () => {
     expect(formatPhone(PHONE)).toBe("+91 98765 43210");
-    expect(toSpeech("WhatsApp +91 98765 43210. ₹570", "en-IN")).toBe("WhatsApp 9 8 7 6 5 4 3 2 1 0. 570 rupees");
+    expect(toSpeech("WhatsApp +91 98765 43210. ₹570", "en-IN")).toBe("WhatsApp 9 8 7 6 5, 4 3 2 1 0. 570 rupees");
   });
+});
+
+describe("a number that is still being said", () => {
+  it.each(["98765", "my number is 98765 43", "ஒன்பது எட்டு ஏழு ஆறு ஐந்து", "nine eight seven six"])("waits after %j", (words) => expect(isMidNumber(words)).toBe(true));
+  it.each(["98765 43210", "Priya 24 female", "age 24", "two tickets", "9:30", "சரி"])("does not wait after %j", (words) => expect(isMidNumber(words)).toBe(false));
 });
 
 describe("numbers inside a sentence", () => {

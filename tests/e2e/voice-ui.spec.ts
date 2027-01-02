@@ -49,6 +49,19 @@ test("speaks and listens in Tamil when the device can", async ({ page }) => {
   expect(await page.evaluate(() => window.fakeVoice.spoken.at(-1))).toMatch(/[\u0B80-\u0BFF]/);
 });
 
+test("says so when the device has no Tamil voice, and speaks English", async ({ page }) => {
+  await installFakeVoice(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Talk to Voyra" }).click();
+  await expect(page.getByText("This device has no Tamil voice")).toHaveCount(0);
+  await page.getByText("தமிழ்", { exact: true }).click();
+  await expect(page.getByText("This device has no Tamil voice")).toBeVisible();
+  await hear(page, "பஸ் வேணும்");
+  await expect(status(page)).toHaveText("Speaking");
+  await expect(page.getByRole("log")).toContainText("எந்த ஊர்ல இருந்து கிளம்புறீங்க?");
+  expect(await page.evaluate(() => window.fakeVoice.spoken.at(-1))).toBe("Which city are you starting from?");
+});
+
 test("explains a blocked microphone and still accepts typing", async ({ page }) => {
   await installFakeVoice(page);
   await page.goto("/");

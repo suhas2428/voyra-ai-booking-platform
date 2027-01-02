@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Reply } from "@/lib/agent/language";
 import type { Recognizer } from "@/lib/voice/recognition";
 import { AFTER_SPEECH_MS, END_AFTER_MS, SEND_AFTER_MS, VoiceSession } from "@/lib/voice/session";
-import { splitForSpeech } from "@/lib/voice/speaker";
+import { splitForSpeech } from "@/lib/voice/device-voice";
 
 beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
@@ -26,10 +26,11 @@ function setUp({ canListen = true, shouldRest = false } = {}) {
       return recognizer;
     },
     speaker: {
-      speak: (text) => { spoken.push(text); return new Promise((resolve) => { finishSpeech = resolve; }); },
+      prepare: () => {},
+      speak: ({ speechText }) => { spoken.push(speechText); return new Promise((resolve) => { finishSpeech = resolve; }); },
       cancel: () => finishSpeech(),
     },
-    send: async (message): Promise<Reply> => { sent.push(message); return { displayText: "ok", speechText: `answer to ${message}`, speechLanguage: "en-IN" }; },
+    send: async (message): Promise<Reply> => { sent.push(message); return { displayText: "ok", speechText: `answer to ${message}`, speechLanguage: "en-IN", englishText: "" }; },
     shouldRest: () => shouldRest,
     onSilence,
   });

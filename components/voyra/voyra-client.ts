@@ -7,7 +7,9 @@ import { ERROR_MESSAGES, type Result } from "@/lib/services/errors";
 import { useBookingStore } from "@/lib/store/booking-store";
 import { canListen, createRecognizer } from "@/lib/voice/recognition";
 import { VoiceSession } from "@/lib/voice/session";
-import { createSpeaker, hasTamilVoice } from "@/lib/voice/speaker";
+import { createCloudVoice } from "@/lib/voice/cloud-voice";
+import { canSpeakTamilOnDevice, watchVoices } from "@/lib/voice/device-voice";
+import { createSpeaker } from "@/lib/voice/speaker";
 
 const LANGUAGE_KEY = "voyra-language";
 /** How long the seat map stays open before the next page. */
@@ -43,8 +45,10 @@ function savedLanguage(): SpeechLanguage {
 }
 
 /** Connects the conversation and the voice session to this browser: pages, store, microphone and voice. */
-export function createVoyraClient(router: ReturnType<typeof useRouter>) {
+export function createVoyraClient(router: ReturnType<typeof useRouter>, hasCloudVoice: boolean) {
   const settings = { language: "en-IN" as SpeechLanguage, useDemo: false };
+  const cloud = hasCloudVoice ? createCloudVoice() : null;
+  const canSpeakTamil = () => cloud?.isReady() === true || canSpeakTamilOnDevice();
   let hasFinishedBooking = false;
   let nextPage: ReturnType<typeof setTimeout> | undefined;
 
@@ -72,12 +76,12 @@ export function createVoyraClient(router: ReturnType<typeof useRouter>) {
     ask: askServer,
     confirmBooking: confirmBookingAction,
     confirmCancellation: confirmCancellationAction,
-    settings: () => ({ recognition: settings.language, hasTamilVoice: hasTamilVoice(), useDemo: settings.useDemo }),
+    settings: () => ({ recognition: settings.language, hasTamilVoice: canSpeakTamil(), useDemo: settings.useDemo }),
   });
   const session = new VoiceSession({
     createRecognizer, canListen,
     language: () => settings.language,
-    speaker: createSpeaker(),
+    speaker: createSpeaker(cloud),
     send: (message) => conversation.send(message),
     shouldRest: conversation.isWaitingForLogin,
     // No answer means no booking.
@@ -85,7 +89,9 @@ export function createVoyraClient(router: ReturnType<typeof useRouter>) {
   });
 
   return {
-    conversation, session, savedLanguage,
+    conversation, session, savedLanguage, watchVoices,
+    /** False on a computer without a Tamil voice, where Voyra has to speak English. */
+    hasTamilVoice: () => hasCloudVoice || canSpeakTamilOnDevice(),
     setLanguage: (language: SpeechLanguage) => {
       settings.language = language;
       localStorage.setItem(LANGUAGE_KEY, language);

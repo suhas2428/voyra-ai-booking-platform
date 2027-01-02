@@ -1,4 +1,5 @@
 import type { Reply, SpeechLanguage } from "@/lib/agent/language";
+import { isMidNumber } from "@/lib/domain/phone";
 import type { Recognizer } from "./recognition";
 import type { Speaker } from "./speaker";
 
@@ -27,6 +28,8 @@ export interface VoiceSessionOptions {
 }
 
 export const SEND_AFTER_MS = 1_200;
+/** People pause in the middle of a phone number, so half a number waits longer. */
+export const SEND_NUMBER_AFTER_MS = 3_500;
 export const END_AFTER_MS = 60_000;
 /** A short gap, so the end of Voyra's own voice is not heard as an answer. */
 export const AFTER_SPEECH_MS = 250;
@@ -82,6 +85,7 @@ export class VoiceSession {
 
   start(): void {
     if (!this.options.canListen()) return this.update({ status: "idle", problem: "unsupported" });
+    this.options.speaker.prepare();
     this.emptyRestarts = 0;
     this.networkErrors = 0;
     this.listen();
@@ -121,7 +125,7 @@ export class VoiceSession {
 
     if (reply) {
       this.update({ status: "speaking" });
-      await this.options.speaker.speak(reply.speechText, reply.speechLanguage);
+      await this.options.speaker.speak(reply);
       if (turn !== this.turn) return;
     }
     if (this.options.shouldRest()) this.update({ status: "paused" });
@@ -155,7 +159,7 @@ export class VoiceSession {
       this.update({ transcript });
       this.restartSilenceClock();
       clearTimeout(this.sendTimer);
-      this.sendTimer = setTimeout(() => void this.submit(transcript), SEND_AFTER_MS);
+      this.sendTimer = setTimeout(() => void this.submit(transcript), isMidNumber(transcript) ? SEND_NUMBER_AFTER_MS : SEND_AFTER_MS);
     };
     recognizer.onerror = ({ error }) => {
       if (!isCurrent()) return;

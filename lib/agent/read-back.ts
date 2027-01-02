@@ -3,7 +3,8 @@ import { formatPhone } from "@/lib/domain/phone";
 import { seatsLabel } from "@/lib/domain/seats";
 import { formatDay, formatTime } from "@/lib/domain/time";
 import type { BookingSummary } from "@/lib/domain/types";
-import { spellOut, type Phrase } from "./language";
+import type { Phrase } from "./language";
+import { inPlace, tamilName, toPlace } from "./tamil/names";
 
 /**
  * What Voyra reads aloud before booking or cancelling. It is built here from
@@ -14,6 +15,16 @@ function namesOf(summary: BookingSummary): string {
   return names.length > 0 ? names.join(", ") : summary.bookedBy;
 }
 
+/** "Chennai to Madurai", or a film. In Tamil the places get their Tamil endings. */
+export function titlePhrase(title: string): Phrase {
+  const [from, to] = title.split(" to ");
+  return { en: title, tanglish: title, ta: from && to ? `${inPlace(from)} இருந்து ${toPlace(to)}` : tamilName(title) };
+}
+
+const RIDE_APP = /^Demo bike ride at (.+) rates$/;
+/** "Demo bike ride at Uber rates" is stored in English. */
+const placeInTamil = (place: string) => place.replace(RIDE_APP, "$1 கட்டணத்துல டெமோ பைக் ரைடு");
+
 /** Route or show, date, time, seats, names and total, as one list. */
 function details(summary: BookingSummary): Phrase {
   const seatNos = summary.seats.map((seat) => seat.seatNo);
@@ -23,15 +34,16 @@ function details(summary: BookingSummary): Phrase {
   const total = formatInr(summary.totalInr);
   const place = summary.kind === "movie" ? summary.from.label : summary.subtitle;
   const fare = summary.isFareEstimated
-    ? { en: `Estimated fare ${total}`, tanglish: `Estimated fare ${total}`, ta: `மதிப்பிட்ட கட்டணம் ${total}` }
+    ? { en: `Estimated fare ${total}`, tanglish: `Estimated fare ${total}`, ta: `தோராயமான கட்டணம் ${total}` }
     : { en: `Total ${total}`, tanglish: `Mothham ${total}`, ta: `மொத்தம் ${total}` };
+  const title = titlePhrase(summary.title);
   const boarding = summary.kind === "bus" ? summary.from.detail.split(",")[0] : null;
   return {
-    en: [`${summary.title}, ${place}`, when, seats && seatsLabel(seatNos), `For ${names}`, boarding && `Boarding at ${boarding}`, fare.en]
+    en: [`${title.en}, ${place}`, when, seats && seatsLabel(seatNos), `For ${names}`, boarding && `Boarding at ${boarding}`, fare.en]
       .filter(Boolean).join(". "),
-    tanglish: [`${summary.title}, ${place}`, when, seats && seatsLabel(seatNos), `${names} perla`, boarding && `${boarding} la yerunga`, fare.tanglish]
+    tanglish: [`${title.tanglish}, ${place}`, when, seats && seatsLabel(seatNos), `${names} perla`, boarding && `${boarding} la yerunga`, fare.tanglish]
       .filter(Boolean).join(". "),
-    ta: [`${summary.title}, ${place}`, when, seats && `இருக்கை ${seats}`, `பெயர் ${names}`, boarding && `ஏறும் இடம் ${boarding}`, fare.ta]
+    ta: [`${title.ta}, ${placeInTamil(place)}`, when, seats && `சீட் ${seats}`, `பேரு ${names}`, boarding && `ஏறுற இடம் ${boarding}`, fare.ta]
       .filter(Boolean).join(". "),
   };
 }
@@ -40,12 +52,12 @@ export function bookingReadBack(summary: BookingSummary): Phrase {
   const facts = details(summary);
   const phone = summary.whatsapp ? formatPhone(summary.whatsapp) : null;
   const send: Phrase = phone ? {
-    en: ` PDF ticket to WhatsApp ${phone}.`, tanglish: ` PDF ticket WhatsApp ${phone} ku.`, ta: ` PDF டிக்கெட் வாட்ஸ்அப் ${phone} எண்ணுக்கு.`,
+    en: ` PDF ticket to WhatsApp number ${phone}.`, tanglish: ` PDF ticket WhatsApp ${phone} ku.`, ta: ` PDF டிக்கெட் வாட்ஸ்அப்ல ${phone} நம்பருக்கு.`,
   } : { en: "", tanglish: "", ta: "" };
   return {
     en: `Please check. ${facts.en}.${send.en} Shall I book it?`,
     tanglish: `Check pannunga. ${facts.tanglish}.${send.tanglish} Book pannatuma?`,
-    ta: `சரிபாருங்கள். ${facts.ta}.${send.ta} புக் செய்யட்டுமா?`,
+    ta: `ஒரு தடவை சரிபாருங்க. ${facts.ta}.${send.ta} புக் பண்ணட்டுமா?`,
   };
 }
 
@@ -55,40 +67,40 @@ export function cancellationReadBack(summary: BookingSummary, code: string, refu
   return {
     en: `Cancel booking ${code}? ${facts.en}. Demo refund ${refund}. Shall I cancel it?`,
     tanglish: `Booking ${code} cancel pannanuma? ${facts.tanglish}. Demo refund ${refund}. Cancel pannatuma?`,
-    ta: `பதிவு ${code}. ${facts.ta}. டெமோ ரீஃபண்ட் ${refund}. ரத்து செய்யட்டுமா?`,
+    ta: `புக்கிங் ${code} கேன்சல் பண்ணணுமா? ${facts.ta}. டெமோ ரீஃபண்ட் ${refund}. கேன்சல் பண்ணட்டுமா?`,
   };
 }
 
 export const ASK_LOGIN: Phrase = {
   en: "Please log in on the screen first. I never take passwords by voice. We will continue right after.",
   tanglish: "Mudhalla screen la login pannunga. Password ah voice la sollaadheenga. Apram idhe edathula continue pannalaam.",
-  ta: "முதலில் திரையில் லாகின் செய்யுங்கள். பாஸ்வேர்டை குரலில் சொல்ல வேண்டாம். அதன்பின் இங்கிருந்தே தொடரலாம்.",
+  ta: "முதல்ல ஸ்க்ரீன்ல லாகின் பண்ணுங்க. பாஸ்வேர்டை வாய்ல சொல்ல வேண்டாம். அப்புறம் இங்க இருந்தே தொடரலாம்.",
 };
 
 export const NOT_BOOKED: Record<"book" | "cancel", Phrase> = {
   book: {
     en: "Okay, nothing is booked. Tell me what to change.",
     tanglish: "Seri, edhuvum book pannala. Enna maathanum nu sollunga.",
-    ta: "சரி, எதுவும் புக் செய்யவில்லை. என்ன மாற்ற வேண்டும் என்று சொல்லுங்கள்.",
+    ta: "சரி, எதுவும் புக் பண்ணல. என்ன மாத்தணும்னு சொல்லுங்க.",
   },
   cancel: {
     en: "Okay, your booking stays as it is.",
     tanglish: "Seri, unga booking apdiye irukku.",
-    ta: "சரி, உங்கள் பதிவு அப்படியே உள்ளது.",
+    ta: "சரி, உங்க புக்கிங் அப்படியே இருக்கு.",
   },
 };
 
 export const PENDING_EXPIRED: Phrase = {
   en: "That summary is more than 5 minutes old, so nothing is booked. Ask me to check it again.",
   tanglish: "Andha summary 5 nimisham thaandiduchu, so edhuvum book aagala. Marupadiyum check panna sollunga.",
-  ta: "அந்த விவரம் 5 நிமிடம் கடந்துவிட்டது, எதுவும் புக் ஆகவில்லை. மீண்டும் சரிபார்க்கச் சொல்லுங்கள்.",
+  ta: "5 நிமிஷம் தாண்டிடுச்சு, அதனால எதுவும் புக் ஆகல. மறுபடியும் சரிபார்க்கச் சொல்லுங்க.",
 };
 
 export function bookedPhrase(code: string): Phrase {
   return {
     en: `Booked! Your booking ID is ${code}. Here is your ticket.`,
     tanglish: `Book aayiduchu! Unga booking ID ${code}. Idho unga ticket.`,
-    ta: `புக் ஆகிவிட்டது! உங்கள் பதிவு எண் ${code}. இதோ உங்கள் டிக்கெட்.`,
+    ta: `புக் ஆயிடுச்சு! உங்க புக்கிங் நம்பர் ${code}. இதோ உங்க டிக்கெட்.`,
   };
 }
 
@@ -97,12 +109,6 @@ export function cancelledPhrase(code: string, refundInr: number): Phrase {
   return {
     en: `Booking ${code} is cancelled. Your demo refund is ${refund}.`,
     tanglish: `Booking ${code} cancel aayiduchu. Demo refund ${refund}.`,
-    ta: `பதிவு ${code} ரத்து செய்யப்பட்டது. டெமோ ரீஃபண்ட் ${refund}.`,
+    ta: `புக்கிங் ${code} கேன்சல் ஆயிடுச்சு. டெமோ ரீஃபண்ட் ${refund}.`,
   };
-}
-
-/** The same sentence with the ID spelled out, for the voice only. */
-export function withSpokenCode(phrase: Phrase, code: string): Phrase {
-  const spoken = spellOut(code);
-  return { en: phrase.en.replace(code, spoken), tanglish: phrase.tanglish.replace(code, spoken), ta: phrase.ta.replace(code, spoken) };
 }

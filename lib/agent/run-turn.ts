@@ -5,7 +5,8 @@ import { answerInDemoMode } from "./demo/brain";
 import { mentionsSecret } from "./demo/hear";
 import { answerWithGemini } from "./gemini/brain";
 import { GeminiUnavailable, type GeminiSettings } from "./gemini/client";
-import { detectStyle, say, toSpeech, type Phrase, type Reply, type SpeechLanguage, type Style } from "./language";
+import { defaultStyle, detectStyle, say, type Phrase, type Reply, type SpeechLanguage, type Style } from "./language";
+import { toSpeech } from "./pronounce";
 import { ASK_LOGIN } from "./read-back";
 import { createToolRunner } from "./tools";
 import type { TurnRequest, TurnResponse } from "./types";
@@ -13,19 +14,22 @@ import type { TurnRequest, TurnResponse } from "./types";
 const AI_BUSY: Phrase = {
   en: "I am a little busy right now. Your booking is safe, so you can finish on the screen or try me again in a minute.",
   tanglish: "Ippo konjam busy ah irukken. Unga booking safe ah irukku, screen la mudikkalaam illa konja neram kazhichu kelunga.",
-  ta: "இப்போது கொஞ்சம் பிஸியாக இருக்கிறேன். உங்கள் விவரங்கள் பாதுகாப்பாக உள்ளன, திரையில் முடிக்கலாம் அல்லது சிறிது நேரம் கழித்து கேளுங்கள்.",
+  ta: "இப்போ கொஞ்சம் பிஸியா இருக்கேன். உங்க விவரம் பத்திரமா இருக்கு, ஸ்க்ரீன்லயே முடிக்கலாம், இல்லைன்னா கொஞ்ச நேரம் கழிச்சு கேளுங்க.",
 };
 const CHECK_SCREEN: Phrase = {
   en: "Please check the screen for the exact details, and tell me what you would like next.",
   tanglish: "Exact details screen la paarunga, apram enna venum nu sollunga.",
-  ta: "சரியான விவரங்களைத் திரையில் பாருங்கள், அடுத்து என்ன வேண்டும் என்று சொல்லுங்கள்.",
+  ta: "சரியான விவரத்தை ஸ்க்ரீன்ல பாருங்க, அடுத்து என்ன வேணும்னு சொல்லுங்க.",
 };
 
 const UNCLEAR_NUMBER: Phrase = {
   en: "That does not look like a full WhatsApp number. Please say all 10 digits together, or type them.",
   tanglish: "Andha WhatsApp number muzhusa illa. 10 digits um serthu sollunga, illa type pannunga.",
-  ta: "அந்த வாட்ஸ்அப் எண் முழுமையாக இல்லை. 10 இலக்கங்களையும் சேர்த்துச் சொல்லுங்கள் அல்லது டைப் செய்யுங்கள்.",
+  ta: "அந்த வாட்ஸ்அப் நம்பர் முழுசா இல்லைங்க. 10 நம்பரையும் சேர்த்து சொல்லுங்க, இல்லைன்னா டைப் பண்ணுங்க.",
 };
+
+/** The AI writes one language only, so this is said when its Tamil cannot be spoken. */
+const READ_ON_SCREEN = "My answer is on the screen.";
 
 interface TurnOptions {
   caller: Caller;
@@ -40,7 +44,7 @@ export async function runTurn(request: TurnRequest, { caller, isLoggedIn, gemini
   const turn = createContext(request.booking, caller, now);
   const tools = createToolRunner(turn);
   const earlier = request.history.filter((line) => line.role === "user").map((line) => line.text);
-  const style = detectStyle(request.message, earlier);
+  const style = detectStyle(request.message, earlier, defaultStyle(request.recognition));
   const speak = (phrase: Phrase) => say(phrase, style, request.hasTamilVoice);
   let isBusy = false;
 
@@ -77,5 +81,6 @@ function hidePhones(request: TurnRequest): TurnRequest {
 function withVoice({ displayText, speechText }: { displayText: string; speechText: string }, style: Style, hasTamilVoice: boolean): Reply {
   const isTamil = style !== "en" && hasTamilVoice && /[\u0B80-\u0BFF]/.test(speechText);
   const speechLanguage: SpeechLanguage = isTamil ? "ta-IN" : "en-IN";
-  return { displayText, speechText: toSpeech(speechText, speechLanguage), speechLanguage };
+  const spoken = toSpeech(speechText, speechLanguage);
+  return { displayText, speechText: spoken, speechLanguage, englishText: isTamil ? READ_ON_SCREEN : spoken };
 }

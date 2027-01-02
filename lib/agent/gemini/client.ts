@@ -32,6 +32,13 @@ function retryDelayOf(error: unknown): number {
 
 const isTemporary = (status: number | null) => status === 429 || (status !== null && status >= 500);
 
+/** Writes the details to the server log and returns an error that is safe to handle. */
+export function toUnavailable(error: unknown, part: string): GeminiUnavailable {
+  const status = statusOf(error);
+  console.error(`[gemini ${part}]`, status ?? "no status", error instanceof Error ? error.message.slice(0, 300) : "");
+  return new GeminiUnavailable(status === 429 ? "rate-limit" : status !== null && status < 500 ? "setup" : "offline");
+}
+
 export function createGemini({ apiKey, model, baseUrl }: GeminiSettings) {
   const ai = new GoogleGenAI({ apiKey, ...(baseUrl ? { httpOptions: { baseUrl } } : {}) });
 
@@ -52,13 +59,12 @@ export function createGemini({ apiKey, model, baseUrl }: GeminiSettings) {
       try {
         return (await send(...args)).steps ?? [];
       } catch (error) {
-        const status = statusOf(error);
-        console.error("[gemini]", status ?? "no status", error instanceof Error ? error.message.slice(0, 300) : "");
-        if (isTemporary(status) && attempt === 1) {
+        const unavailable = toUnavailable(error, "answer");
+        if (isTemporary(statusOf(error)) && attempt === 1) {
           await new Promise((resolve) => setTimeout(resolve, retryDelayOf(error)));
           continue;
         }
-        throw new GeminiUnavailable(status === 429 ? "rate-limit" : status !== null && status < 500 ? "setup" : "offline");
+        throw unavailable;
       }
     }
   };

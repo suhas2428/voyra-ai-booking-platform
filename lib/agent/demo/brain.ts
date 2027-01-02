@@ -8,9 +8,11 @@ import { getShowSeats, listMovies } from "@/lib/services/movies";
 import { EMPTY_WISHES, type Wishes } from "@/lib/store/booking-state";
 import type { Result } from "@/lib/services/errors";
 import type { TurnContext } from "../context";
+import { errorPhrase } from "../error-phrases";
 import type { Phrase } from "../language";
 import { findMentions, simplify } from "../names";
-import { NOT_BOOKED } from "../read-back";
+import { NOT_BOOKED, titlePhrase } from "../read-back";
+import { tamilSpellings } from "../tamil/names";
 import type { ToolRunner } from "../tools";
 import { NEED_WHATSAPP } from "../tools/review";
 import { missingDetails } from "../tools/seats";
@@ -27,7 +29,7 @@ interface Talk { turn: TurnContext; tools: ToolRunner; heard: Heard; message: st
 
 const wishesOf = (talk: Talk): Wishes => talk.turn.booking.wishes;
 const wish = (talk: Talk, wishes: Partial<Wishes>) => talk.turn.emit({ type: "wishes", wishes });
-const problem = (result: Result<unknown>): Phrase => phrases.plain(result.ok ? "" : result.error.message);
+const problem = (result: Result<unknown>): Phrase => (result.ok ? phrases.plain("") : errorPhrase(result.error));
 
 export async function answerInDemoMode(message: string, turn: TurnContext, tools: ToolRunner, hasNewPhone = false): Promise<Phrase> {
   const [cities, places, movies] = await Promise.all([listCities(), listPlaces(), listMovies()]);
@@ -45,13 +47,17 @@ export async function answerInDemoMode(message: string, turn: TurnContext, tools
     case "bus": return bus(talk, needsNewSearch);
     case "movie": return movie(talk, needsNewSearch);
     case "ride": return ride(talk, needsNewSearch);
-    default: return heard.isYes || heard.text.split(" ").length <= 2 ? ASK.kind : join(phrases.NOT_UNDERSTOOD, ASK.kind);
+    default: {
+      if (heard.smallTalk === "thanks") return phrases.SMALL_TALK.thanks;
+      if (heard.smallTalk) return join(phrases.SMALL_TALK[heard.smallTalk], ASK.kind);
+      return heard.isYes || heard.text.split(" ").length <= 2 ? ASK.kind : join(phrases.NOT_UNDERSTOOD, ASK.kind);
+    }
   }
 }
 
 async function cancel(talk: Talk): Promise<Phrase> {
   const { turn, heard } = talk;
-  const isAboutTicket = heard.bookingCode !== null || /booking|ticket|latest|last|kadaisi|டிக்கெட்|புக்கிங்|கடைசி/.test(heard.text);
+  const isAboutTicket = heard.bookingCode !== null || /booking|ticket|latest|last|kadaisi|டிக்கெட்|டிக்கட்|புக்கிங்|கடைசி/.test(heard.text);
   // "Cancel" in the middle of choosing seats means "stop this", not "cancel my old ticket".
   if (turn.booking.selection && !isAboutTicket) return startOver(talk);
   const result = await talk.tools.call("prepareCancellation", heard.bookingCode ? { booking_id: heard.bookingCode } : {});
@@ -63,7 +69,7 @@ async function showBookings({ tools }: Talk): Promise<Phrase> {
   if (!result.ok) return problem(result);
   const upcoming = result.data.bookings.filter((booking) => booking.can_be_cancelled);
   const [latest] = upcoming;
-  return phrases.myBookings(upcoming.length, latest ? { title: latest.title, startsAt: latest.starts_at } : null);
+  return phrases.myBookings(upcoming.length, latest ? { title: titlePhrase(latest.title), startsAt: latest.starts_at } : null);
 }
 
 async function startOver({ turn }: Talk): Promise<Phrase> {
@@ -116,8 +122,9 @@ function cityWishes(kind: BookingKind | null, known: Wishes, heard: Heard): Part
   if (kind === "movie") return { ...(heard.city ? { city: heard.city } : {}), ...(heard.movieId ? { movieId: heard.movieId } : {}) };
   if (kind === "ride") {
     // A single place answers whichever question is open.
-    const pickup = heard.pickup ?? (!known.pickup && known.drop ? heard.drop : null) ?? (!known.pickup && !heard.pickup ? heard.drop : null);
-    const drop = pickup === heard.drop ? null : heard.drop;
+    const isPickup = !known.pickup && !heard.drop;
+    const pickup = heard.pickup ?? (isPickup ? heard.place : null);
+    const drop = heard.drop ?? (isPickup ? null : heard.place);
     return { ...(pickup ? { pickup } : {}), ...(drop ? { drop } : {}) };
   }
   const isAnswer = !heard.from && !heard.to && heard.city;
@@ -131,8 +138,10 @@ function cityWishes(kind: BookingKind | null, known: Wishes, heard: Heard): Part
 async function bus(talk: Talk, needsNewSearch: boolean): Promise<Phrase> {
   const { from, to, date, offeredIds } = wishesOf(talk);
   const { selection } = talk.turn.booking;
-  if (!from) return ASK.from;
-  if (!to) return ASK.to;
+  if (!from || !to) {
+    const question = from ? ASK.to : ASK.from;
+    return talk.heard.isElsewhere ? join(phrases.NOT_SERVED, question) : question;
+  }
   if (!date) return ASK.date;
   if (needsNewSearch || (!selection && offeredIds.length === 0)) return offerBuses(talk);
   if (selection?.kind === "bus") return improveBus(talk, selection.eventId);
@@ -186,10 +195,12 @@ async function chosenBus({ turn, heard, message }: Talk): Promise<string | null>
   const buses = await searchBuses(turn.booking.busSearch);
   const inOfferOrder = [...buses].sort((a, b) => rank(offeredIds, a.id) - rank(offeredIds, b.id));
   const text = simplify(message);
-  const match = inOfferOrder.find((b) => (heard.time !== null && isNearTime(b.departsAt, heard.time)) || text.includes(simplify(b.operator).split(" ")[0]!));
+  const match = inOfferOrder.find((b) => (heard.time !== null && isNearTime(b.departsAt, heard.time)) || isNamed(text, b.operator));
   return match?.id ?? null;
 }
 
+/** "பௌர்ணமி" or "Pournami" is enough for "Pournami Sleepers". */
+const isNamed = (text: string, operator: string) => [operator, ...tamilSpellings(operator)].some((name) => text.includes(simplify(name).split(" ")[0]!));
 const rank = (ids: readonly string[], id: string) => (ids.includes(id) ? ids.indexOf(id) : ids.length);
 
 function choiceByOrder(offeredIds: readonly string[], heard: Heard): string | null {
@@ -197,12 +208,15 @@ function choiceByOrder(offeredIds: readonly string[], heard: Heard): string | nu
   return heard.isYes || heard.bareNumber === 1 ? offeredIds[0] ?? null : null;
 }
 
+/** "How much is it?" must not become a passenger called How Much. */
+const QUESTION = /\b(how|what|when|where|why|which|evlo|evvalavu|eppo|enga|enna|yen)\b|எவ்வளவு|எவ்ளோ|எப்போ|எப்ப|எங்கே|எங்க |ஏன்|என்ன|விலை|நேரம்/;
+
 /** Changes to seats, stops and passengers on the bus that is already open. */
 async function improveBus(talk: Talk, tripId: string): Promise<Phrase> {
   const { turn, heard, tools } = talk;
   const { hold, seatNos } = turn.booking;
   const isIncomplete = missingDetails(turn.booking).length > 0;
-  const people = isIncomplete && hold ? hearPassengers(talk.message) : [];
+  const people = isIncomplete && hold && !QUESTION.test(heard.text) ? hearPassengers(talk.message) : [];
   const isSeatChange = heard.seatNos.length > 0 || heard.area !== null || (heard.count !== null && heard.count !== seatNos.length);
   if (!hold || isSeatChange) return takeSeats(talk, seatsToTake(talk, isSeatChange));
 
@@ -223,7 +237,7 @@ function seatsToTake({ heard, turn }: Talk, isSeatChange: boolean): { seat_nos?:
 
 async function heardStops({ message, turn }: Talk, tripId: string): Promise<{ boarding?: string; dropping?: string } | null> {
   const text = simplify(message);
-  const wantsDrop = /\b(drop|dropping|iranga|get down)|இறங்க/.test(text);
+  const wantsDrop = /\b(drop|dropping|iranga|get down)|இறங்/.test(text);
   if (!wantsDrop && !/\b(board|boarding|yera|yeru|pickup|pick up)|ஏற/.test(text)) return null;
   const trip = await getBusSeats(tripId, await turn.caller.holderId());
   const stops = (wantsDrop ? trip.droppingPoints : trip.boardingPoints).map((stop) => ({ ...stop, aliases: [] }));

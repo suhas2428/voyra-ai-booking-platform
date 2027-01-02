@@ -4,7 +4,7 @@ Book bus tickets, movie tickets and bike rides across Tamil Nadu and nearby citi
 
 This is a college project. Every bus, film, theatre, booking and payment is demo data, and no money is ever taken.
 
-**Status:** Phase 1 (the website, used by hand) and Phase 2 (booking by voice) are both complete. Voyra has not yet been run with a real Gemini key or a real microphone: see [Test the real microphone](#test-the-real-microphone).
+**Status:** Phase 1 (the website, used by hand) and Phase 2 (booking by voice) are both complete. Voyra has not yet been run with a real Gemini key, a real microphone or a real Gemini voice: see [Test the real microphone](#test-the-real-microphone).
 
 ## Contents
 
@@ -99,17 +99,27 @@ It adds the missing days, removes days that have passed and keeps every booking.
 
 ## Turn on the AI
 
-Without a key, Voyra runs in **Demo Mode**: scripted replies that book real demo tickets and need no internet AI. The panel always says when it is on. With a key, Gemini understands freer speech.
+Without a key, Voyra runs in **Demo Mode**: scripted replies that book real demo tickets and need no internet AI. The panel always says when it is on. With a key, Gemini understands freer speech, and Voyra speaks with a natural voice in Tamil and English.
 
 1. Create a free key at [Google AI Studio](https://aistudio.google.com/apikey).
 2. Put it in `.env.local` and restart the site:
 
    ```text
    GEMINI_API_KEY=your-key
-   GEMINI_MODEL=gemini-3.7-flash
+   GEMINI_MODEL=gemini-3.8-flash
+   GEMINI_VOICE_MODEL=gemini-3.8-flash-lite-tts
    ```
 
-Google retires models often. Its release notes list `gemini-3.7-flash` as deprecated, so if you see errors, set `GEMINI_MODEL=gemini-3.8-flash`. Check which models have free quota, and how much, in AI Studio. On the free tier Google may use your text to improve its products, so use made-up names in demos.
+Google retires models often, so if you see errors, check its [list of retired models](https://ai.google.dev/gemini-api/docs/deprecations) and change the name. Check which models have free quota, and how much, in AI Studio. On the free tier Google may use your text to improve its products, so use made-up names in demos.
+
+### Voyra's voice
+
+| | Voice | Tamil |
+| --- | --- | --- |
+| With a Gemini key | [Gemini text to speech](https://ai.google.dev/gemini-api/docs/speech-generation), one warm voice for both languages | On every device |
+| Without a key, or when the free quota is used up | The clearest voice on your device | Only if the device has a Tamil voice. If not, Voyra speaks English and the panel says so |
+
+Without a key, add a Tamil voice yourself: in Windows, under the Narrator voice settings (Microsoft lists [Valluvar](https://support.microsoft.com/en-us/help/22805) for Tamil), and on Android, in the text-to-speech settings. Microsoft Edge may offer more voices than Chrome, so try it too. For a richer but slower voice, set `GEMINI_VOICE_MODEL=gemini-3.8-flash-tts`.
 
 ## Send tickets on WhatsApp
 
@@ -225,11 +235,12 @@ The database and browser tests create and remove their own test users. Run them 
 
 ## How Voyra works
 
-1. **Listen.** The browser turns speech into text and shows it live. After 1.2 seconds of silence the text is sent. The microphone is off while Voyra speaks.
+1. **Listen.** The browser turns speech into text and shows it live. After 1.2 seconds of silence the text is sent, or 3.5 seconds if you are in the middle of a phone number. The microphone is off while Voyra speaks.
 2. **Think.** `/api/voyra` gives the text, the booking so far and the current time in India to Gemini, with a list of tools. Gemini chooses tools such as `searchBuses`, and the server checks every input and runs the same services as the website. Up to 6 tool calls are allowed per turn.
 3. **Act.** The answer carries screen actions, such as "open this page" or "select these seats". They change the same booking store that your clicks change.
 4. **Check.** Before a reply is shown, the server compares its prices, times and booking IDs with the tool results. A made-up number is not shown.
 5. **Confirm.** The app writes the final read-back itself. Only a clear yes in your next message, or a tap on Confirm, makes the app call the confirm service. "No", silence or anything unclear books nothing.
+6. **Speak.** `lib/agent/pronounce.ts` turns the reply into words that a voice can say. In Tamil, "₹790" becomes "எழுநூத்தி தொண்ணூறு ரூபாய்" and "Madurai" becomes "மதுரை". Then the Gemini voice or the device voice reads it.
 
 | State | Headlight beam |
 | --- | --- |
@@ -267,7 +278,7 @@ Cancellation uses the same two steps: prepare shows the refund, confirm does it 
 - Guests are recognised by a random `httpOnly` cookie, so holds work before login.
 - Errors are typed, with friendly messages. Raw errors go to the server log only.
 - The Gemini key stays on the server. The AI has no tool that can confirm a booking or a cancellation.
-- The app picks the WhatsApp number out of your words before they go to Gemini, so the AI gets "[phone number]" instead. The number is stored with your booking, never written to the log, and not printed on the PDF.
+- The app picks the WhatsApp number out of your words before they go to Gemini, so the AI gets "[phone number]" instead. The online voice gets only the last four digits. The number is stored with your booking, never written to the log, and not printed on the PDF.
 - The PDF link in a WhatsApp message is signed by the server and stops working 24 hours after the trip. Anyone you forward it to can open the ticket, like a paper ticket.
 - At most 10 tickets a day go to one number or from one account, and each booking is sent once, so VOYRA cannot be used to flood a phone.
 - Voyra never asks for passwords, OTPs or payment details, and opens the login page when an account is needed.
@@ -292,7 +303,9 @@ The automatic tests use a pretend microphone, so do this once in **Chrome on a c
 
 - [ ] With **English** selected, say "Naalaiku night Chennai la irunthu Madurai ku rendu sleeper ticket book pannu".
 - [ ] Switch to **தமிழ்** and say "நாளைக்கு மதுரைக்கு பஸ் வேணும்".
-- [ ] If the device has a Tamil voice, the reply is in Tamil. Otherwise it is simple English in an Indian English voice. On Android, add Tamil in the text-to-speech settings.
+- [ ] With a Gemini key, or a Tamil voice on the device, the reply is in Tamil. Prices, times and seats are in Tamil words, and nothing is spelled out in English. Otherwise Voyra speaks simple English and the panel says why.
+- [ ] Say "திரும்ப சொல்லுங்க". Voyra says the last reply again.
+- [ ] Say a WhatsApp number with a short pause in the middle. Voyra waits for the other half.
 
 **The six conversations**
 
@@ -331,7 +344,7 @@ Repeat the six conversations with your Gemini key set. The **Demo Mode** label m
 ## 12 likely viva questions
 
 **1. How does the voice agent work, from speech to ticket?**
-The browser's speech recognition turns speech into text. Our server sends the text to Gemini with a list of tools. Gemini chooses a tool, our server checks the input and runs the same service the website uses, and Gemini turns the result into a short reply. The browser speaks it. Seats and pages change through the shared booking store.
+The browser's speech recognition turns speech into text. Our server sends the text to Gemini with a list of tools. Gemini chooses a tool, our server checks the input and runs the same service the website uses, and Gemini turns the result into a short reply. Our code turns numbers and names into spoken words, and Gemini's voice or the browser says them. Seats and pages change through the shared booking store.
 
 **2. What is function calling? Does the AI touch the database?**
 We describe our functions to the model, and it answers with the name of one and its inputs. It cannot run anything. Our server checks the inputs with Zod, runs the service and sends back the result.
@@ -358,7 +371,7 @@ Booking rules live in one place. Pages and the voice agent both call it, so they
 The server tries once more, then explains politely. The booking stays in the store, so you can finish by hand or switch to Demo Mode. Without speech recognition, the text box uses the same agent.
 
 **10. How did you test it?**
-Unit tests cover prices, refunds, yes and no answers, Tanglish and the listening cycle. Database tests cover races, expiry, privacy and the six conversations. A pretend Gemini server tests rate limits and invented prices. Browser tests complete bookings by hand and through Voyra's text box, with a pretend microphone, on desktop and on a 360px phone. The real microphone is checked by hand with the checklist above.
+Unit tests cover prices, refunds, yes and no answers, Tamil, Tanglish and the listening cycle. Database tests cover races, expiry, privacy, the six conversations and four conversations in Tamil. A pretend Gemini server tests rate limits and invented prices. Browser tests complete bookings by hand and through Voyra's text box, with a pretend microphone, on desktop and on a 360px phone. The real microphone is checked by hand with the checklist above.
 
 **11. How does the PDF ticket reach WhatsApp?**
 The server draws the PDF with PDFKit from the saved booking, never from what the browser sends. With Meta's keys, it uploads the file to the WhatsApp Cloud API and sends an approved template message. This runs after the booking is answered, so a WhatsApp problem can never lose a booking. Without keys, a button opens WhatsApp with a signed link to the PDF.
@@ -388,6 +401,7 @@ If you use a Supabase project that was not added through Vercel, add the variabl
 - Provider buttons open each company's home page, because no public link fills in a trip for all four.
 - A guest who keeps clearing cookies could hold many seats for 5 minutes each. A real product would add rate limits.
 - Speech recognition depends on the browser. Chrome and Edge work best, and Chrome sends your voice to Google to turn it into text. Names and places can be misheard, so read the summary before you say yes.
+- The Gemini voice has a free daily limit. After that, the device's own voice speaks.
 - Demo Mode understands common ways to ask for a booking, not free conversation.
 - The limit on AI turns is kept in memory, so on Vercel each server copy counts separately. It slows misuse but does not fully stop it.
 - Reloading the page clears the conversation. The booking stays in that tab.
@@ -406,7 +420,8 @@ If you use a Supabase project that was not added through Vercel, add the variabl
 | "Could not find the function" in the terminal | Run the four SQL files again, in order, in a new project |
 | The **Demo Mode** label stays after you add a key | Check the name `GEMINI_API_KEY` in `.env.local`, then restart |
 | Voyra says the AI is busy | Your free quota is used up. Wait, choose **Use Demo Mode for now**, or finish by hand |
-| Voyra always fails with a key | Set `GEMINI_MODEL=gemini-3.8-flash`, and check the key in AI Studio |
+| Voyra always fails with a key | Check the key and the model name in AI Studio |
+| The voice sounds robotic, or Tamil is not spoken | Add a Gemini key, or a Tamil voice on the device. If you have a key, look for `[gemini voice]` in the server log: 429 means that the free quota is used up |
 | The microphone does nothing | Use Chrome, `localhost` or `https`, and allow the microphone |
 | Sign up asks you to check your email, but nothing arrives | Turn off **Confirm email** (step 4 of option A) |
 | "Not sent" on the ticket page | The reason is in the server log after `[whatsapp]`. 190: the token has expired. 131030: add the number to the test list. 132001: the template name or language does not match, or it is not approved |

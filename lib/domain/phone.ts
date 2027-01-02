@@ -101,3 +101,12 @@ export function takePhone(message: string, replacement = ""): HeardPhone {
   const phone = found.size === 1 ? [...found][0]! : null;
   return { phone, rest: rest.replace(/\s+/g, " ").trim(), isUnclear: phone === null && (isUnclear || found.size > 1) };
 }
+
+/** True while someone is probably still saying a number, as in "98765" with the other half to come. */
+export function isMidNumber(words: string): boolean {
+  const run = digitRuns(words).at(-1);
+  if (!run || words.slice(run.at(-1)!.end).trim() !== "") return false;
+  const digits = joined(run).replace("+", "");
+  const isDictated = digits.length >= 3 || run.length >= 2;
+  return isDictated && digits.length < 10 && /^[06-9]/.test(digits);
+}

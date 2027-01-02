@@ -80,6 +80,7 @@ export interface TurnResponse {
   displayText: string;
   speechText: string;
   speechLanguage: SpeechLanguage;
+  englishText: string;
   style: Style;
   actions: AgentAction[];
   pending: Pending | null;
