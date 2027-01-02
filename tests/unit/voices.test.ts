@@ -77,6 +77,16 @@ describe("the online voice", () => {
     expect(await voice.speak("something new", "en-IN")).toBe(false);
     expect(answer).toHaveBeenCalledTimes(1);
   });
+  it("joins recorded parts in order, and wakes a sound that the phone has paused", async () => {
+    answer.mockImplementation(async () => new Response(new Uint8Array(100)));
+    const voice = createCloudVoice({ isOnline: false });
+    voice.prepare();
+    expect(await voice.speakParts([{ name: "ta-a", pauseS: 0 }, { name: "ta-b", pauseS: 0.3 }, { name: "ta-a", pauseS: 0 }])).toBe(true);
+    expect(answer.mock.calls.map(([url]) => url)).toEqual(["/voice/ta-a.mp3", "/voice/ta-b.mp3"]);
+    expect(played).toHaveLength(3);
+    answer.mockResolvedValueOnce(new Response(null, { status: 404 }));
+    expect(await voice.speakParts([{ name: "ta-missing", pauseS: 0 }])).toBe(false);
+  });
   it("hands over to the device voice after a failure, and rests", async () => {
     answer.mockResolvedValueOnce(new Response(null, { status: 429 }));
     const voice = createCloudVoice({ isOnline: true });

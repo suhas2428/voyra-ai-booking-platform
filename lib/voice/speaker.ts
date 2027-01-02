@@ -1,5 +1,6 @@
 import type { Reply } from "@/lib/agent/language";
 import type { CloudVoice } from "./cloud-voice";
+import { joinAll, joinMost } from "./joined";
 import { canSpeakTamilOnDevice, createDeviceVoice, whenVoicesReady } from "./device-voice";
 
 export interface Speaker {
@@ -10,7 +11,10 @@ export interface Speaker {
   cancel: () => void;
 }
 
-/** Uses the natural voice when it can, and the best voice of this device otherwise. */
+/**
+ * Uses the natural voice when it can. Tamil that Google cannot say now is joined
+ * from recordings, so a Tamil speaker never has to listen to English.
+ */
 export function createSpeaker(natural: CloudVoice): Speaker {
   const device = createDeviceVoice();
   /** Changes on every cancel, so a voice that was still loading stays quiet. */
@@ -26,9 +30,16 @@ export function createSpeaker(natural: CloudVoice): Speaker {
     cancel();
     const mine = turn;
     if (await natural.speak(reply.speechText, reply.speechLanguage)) return;
+    if (reply.speechLanguage === "ta-IN") {
+      const whole = joinAll(reply.speechText);
+      if (mine !== turn || (whole && await natural.speakParts(whole))) return;
+      await whenVoicesReady();
+      if (mine !== turn) return;
+      if (!canSpeakTamilOnDevice() && await natural.speakParts(joinMost(reply.speechText))) return;
+    }
     await whenVoicesReady();
     if (mine !== turn) return;
-    // An English voice cannot read Tamil letters, so it says the English words.
+    // The last resort, when the browser plays no recordings: an English voice cannot read Tamil letters.
     const isSilentTamil = reply.speechLanguage === "ta-IN" && !canSpeakTamilOnDevice();
     await (isSilentTamil ? device.speak(reply.englishText, "en-IN") : device.speak(reply.speechText, reply.speechLanguage));
   }

@@ -3,7 +3,7 @@ import { buildCheckoutRequest, checkoutKey } from "@/lib/store/checkout-request"
 import type { BookingAction, BookingData, LocalPrepared } from "@/lib/store/booking-state";
 import { isOnlyNo, isRepeatRequest, readAnswer } from "./confirmation";
 import { errorPhrase } from "./error-phrases";
-import { defaultStyle, detectStyle, say, type Phrase, type Reply, type SpeechLanguage, type Style } from "./language";
+import { chooseStyle, defaultStyle, say, type Phrase, type Reply, type SpeechLanguage, type Style } from "./language";
 import {
   bookedPhrase, bookingReadBack, cancelledPhrase, NOT_BOOKED, PENDING_EXPIRED,
 } from "./read-back";
@@ -80,7 +80,7 @@ export class Conversation {
   async send(message: string): Promise<Reply> {
     const text = message.trim().slice(0, MAX_MESSAGE_LENGTH);
     const history = this.history();
-    this.style = detectStyle(text, this.earlierMessages(), defaultStyle(this.host.settings().recognition));
+    this.style = chooseStyle(text, this.earlierMessages(), this.host.settings().recognition);
     this.addLine("user", text);
     // Hearing the question again changes nothing, so a waiting confirmation stays open.
     if (this.lastReply && isRepeatRequest(text)) return this.answer(this.lastReply);

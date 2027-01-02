@@ -120,15 +120,15 @@ Google retires models often, so if you see errors, check its [list of retired mo
 | --- | --- | --- |
 | Questions that never change, such as "எந்த ஊருக்குப் போகணும்?" | Recordings of the natural voice, in `public/voice` | On every device, with or without a key |
 | Answers that change, such as prices and times, with a Gemini key | The same voice, live, from [Gemini text to speech](https://ai.google.dev/gemini-api/docs/speech-generation) | On every device, until the free limit is used up |
-| The same answers without a key, or after the limit | The clearest voice on your device | Only if the device has a Tamil voice. If not, Voyra reads them in English and the panel says so |
+| The same answers in Tamil without a key, or after the limit | Joined from recorded parts of the same voice: cities, numbers, times, bus names and pieces of sentences (`lib/voice/joined.ts`) | On every device. A passenger's name was never recorded, so Voyra asks you to check it on the screen |
+| The same answers in English | The clearest English voice on your device | |
 
 **The free limits are small.** Google's own messages in January 2027 named these: 3 natural answers a minute and 10 a day from the Lite voice model, 15 requests a minute for the Flash-Lite AI model, and 5 a minute and 20 a day for the Flash AI model. They restart at midnight Pacific time. One booking uses about 4 live answers, and there are two voice models, so expect a few bookings a day in the natural voice. **Do not use them up just before your demo.** When they run out, every booking still works.
 
 **How a reply is made.** Gemini decides what to do and calls the booking tools. Each tool result carries a ready sentence written by us (`lib/agent/next-line.ts`), in everyday Tamil, Tanglish or English, which ends with the next question. Gemini can choose that sentence or write its own. If both Gemini models are busy, Voyra's own rules read the conversation again and carry on, and the panel says so.
 
-If you change one of the fixed sentences, a test fails until you record it again: `npm run voice:record -- https://your-site.vercel.app` (needs [ffmpeg](https://ffmpeg.org)).
+If you change a sentence, a city or a film, a test fails until you record it again: `npm run voice:record -- https://your-site.vercel.app` (needs [ffmpeg](https://ffmpeg.org)).
 
-Without a key, add a Tamil voice yourself: in Windows, under the Narrator voice settings (Microsoft lists [Valluvar](https://support.microsoft.com/en-us/help/22805) for Tamil), and on Android, in the text-to-speech settings. Microsoft Edge may offer more voices than Chrome, so try it too. 
 
 ## Send tickets on WhatsApp
 
@@ -312,7 +312,7 @@ The automatic tests use a pretend microphone, so do this once in **Chrome on a c
 
 - [ ] With **English** selected, say "Naalaiku night Chennai la irunthu Madurai ku rendu sleeper ticket book pannu".
 - [ ] Switch to **தமிழ்** and say "நாளைக்கு மதுரைக்கு பஸ் வேணும்".
-- [ ] With a Gemini key, or a Tamil voice on the device, the reply is in Tamil. Prices, times and seats are in Tamil words, and nothing is spelled out in English. Otherwise Voyra speaks simple English and the panel says why.
+- [ ] With தமிழ் chosen, every reply is in Tamil. Prices, times and seats are in Tamil words, and nothing is spelled out in English. It stays in Tamil without a key and after the free limit.
 - [ ] Say "திரும்ப சொல்லுங்க". Voyra says the last reply again.
 - [ ] Say a WhatsApp number with a short pause in the middle. Voyra waits for the other half.
 
@@ -410,7 +410,7 @@ If you use a Supabase project that was not added through Vercel, add the variabl
 - Provider buttons open each company's home page, because no public link fills in a trip for all four.
 - A guest who keeps clearing cookies could hold many seats for 5 minutes each. A real product would add rate limits.
 - Speech recognition depends on the browser. Chrome and Edge work best, and Chrome sends your voice to Google to turn it into text. Names and places can be misheard, so read the summary before you say yes.
-- The live Gemini voice has a small free limit for each day. After that, the device's own voice reads the answers that change, so you may hear two voices.
+- The live Gemini voice has a small free limit for each day. After that, Tamil answers are joined from recorded parts, which sounds a little less smooth, and English answers use the device's own voice.
 - Demo Mode understands common ways to ask for a booking, not free conversation.
 - The limit on AI turns is kept in memory, so on Vercel each server copy counts separately. It slows misuse but does not fully stop it.
 - Reloading the page clears the conversation. The booking stays in that tab.
@@ -430,7 +430,7 @@ If you use a Supabase project that was not added through Vercel, add the variabl
 | The **Demo Mode** label stays after you add a key | Check the name `GEMINI_API_KEY` in `.env.local`, then restart |
 | The panel says Google's AI is busy | Google is overloaded or your free quota is used up. Carry on: Voyra's own rules answer until the AI is back |
 | Voyra always fails with a key | Check the key and the model name in AI Studio |
-| The voice sounds robotic, or Tamil is not spoken | Add a Gemini key, or a Tamil voice on the device. If you have a key, look for `[gemini voice]` in the server log: 429 means that the free quota is used up |
+| The voice sounds robotic, or Tamil is not spoken | Choose தமிழ் in the panel. For the live voice, add a Gemini key. If you have a key, look for `[gemini voice]` in the server log: 429 means that the free quota is used up |
 | The microphone does nothing | Use Chrome, `localhost` or `https`, and allow the microphone |
 | Sign up asks you to check your email, but nothing arrives | Turn off **Confirm email** (step 4 of option A) |
 | "Not sent" on the ticket page | The reason is in the server log after `[whatsapp]`. 190: the token has expired. 131030: add the number to the test list. 132001: the template name or language does not match, or it is not approved |

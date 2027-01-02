@@ -6,7 +6,7 @@ import { mentionsSecret } from "./demo/hear";
 import { findFixedPhrase } from "./fixed-phrases";
 import { answerWithGemini, type WrittenReply } from "./gemini/brain";
 import { GeminiUnavailable, type GeminiSettings } from "./gemini/client";
-import { defaultStyle, detectStyle, say, type Phrase, type Reply, type SpeechLanguage, type Style } from "./language";
+import { chooseStyle, say, type Phrase, type Reply, type SpeechLanguage, type Style } from "./language";
 import { toSpeech } from "./pronounce";
 import { ASK_LOGIN, UNCLEAR_NUMBER } from "./read-back";
 import { createToolRunner } from "./tools";
@@ -33,7 +33,7 @@ interface TurnOptions {
 export async function runTurn(request: TurnRequest, { caller, isLoggedIn, gemini, now = new Date() }: TurnOptions): Promise<TurnResponse> {
   let turn = createContext(request.booking, caller, now);
   const earlier = request.history.filter((line) => line.role === "user").map((line) => line.text);
-  const style = detectStyle(request.message, earlier, defaultStyle(request.recognition));
+  const style = chooseStyle(request.message, earlier, request.recognition);
   const speak = (phrase: Phrase) => say(phrase, style);
   let isBusy = false;
 

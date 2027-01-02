@@ -49,24 +49,28 @@ test("speaks and listens in Tamil when the device can", async ({ page }) => {
   expect((await page.evaluate(() => window.fakeVoice.spoken)).join(" ")).toMatch(/[\u0B80-\u0BFF].*ரூபா/);
 });
 
-test("without a Tamil voice, plays recorded Tamil questions and reads prices in English", async ({ page }) => {
+test("speaks Tamil from recordings when neither Google nor the device can", async ({ page }) => {
+  test.slow(); // The answers are really played, in full.
   await installFakeVoice(page);
+  const parts: string[] = [];
+  page.on("response", (response) => { if (/\/voice\/ta-\w+\.mp3$/.test(response.url()) && response.ok()) parts.push(response.url()); });
   await page.goto("/");
   await page.getByRole("button", { name: "Talk to Voyra" }).click();
-  await expect(page.getByText("This device has no Tamil voice")).toHaveCount(0);
   await page.getByText("தமிழ்", { exact: true }).click();
-  await expect(page.getByText("This device has no Tamil voice")).toBeVisible();
-  const recording = page.waitForResponse(/\/voice\/ta-\w+\.mp3$/);
   await hear(page, "பஸ் வேணும்");
-  expect((await recording).ok()).toBe(true);
   await expect(status(page)).toHaveText("Speaking");
   await expect(page.getByRole("log")).toContainText("எந்த ஊர்ல இருந்து கிளம்புறீங்க?");
-  // Listens again by itself when the recording ends. The device's own voice was not needed.
+  // Listens again by itself when the recording ends.
   await expect(status(page)).toHaveText("Listening");
-  expect(await page.evaluate(() => window.fakeVoice.spoken)).toEqual([]);
+  expect(parts).toHaveLength(1);
 
-  await hear(page, "டி நகர்ல இருந்து கிண்டிக்கு பைக் வேணும்");
-  await expect.poll(async () => (await page.evaluate(() => window.fakeVoice.spoken)).join(" ")).toMatch(/rupees/);
+  // An offer with names, prices and times is joined from many parts.
+  await hear(page, "நாளைக்கு சென்னையில இருந்து மதுரைக்கு");
+  await expect(status(page)).toHaveText("Speaking");
+  await expect(page.getByRole("log")).toContainText("முதல்ல சொன்னதை எடுக்கட்டுமா?");
+  await expect.poll(() => parts.length).toBeGreaterThan(10);
+  await expect(status(page)).toHaveText("Listening", { timeout: 40_000 });
+  expect(await page.evaluate(() => window.fakeVoice.spoken)).toEqual([]);
 });
 
 test("explains a blocked microphone and still accepts typing", async ({ page }) => {

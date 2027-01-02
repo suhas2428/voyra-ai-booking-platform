@@ -8,7 +8,6 @@ import { useBookingStore } from "@/lib/store/booking-store";
 import { canListen, createRecognizer } from "@/lib/voice/recognition";
 import { VoiceSession } from "@/lib/voice/session";
 import { createCloudVoice } from "@/lib/voice/cloud-voice";
-import { canSpeakTamilOnDevice, watchVoices } from "@/lib/voice/device-voice";
 import { createSpeaker } from "@/lib/voice/speaker";
 
 const LANGUAGE_KEY = "voyra-language";
@@ -87,9 +86,7 @@ export function createVoyraClient(router: ReturnType<typeof useRouter>, hasCloud
   });
 
   return {
-    conversation, session, savedLanguage, watchVoices,
-    /** False on a computer without a Tamil voice, where answers that were not recorded are in English. */
-    hasTamilVoice: () => hasCloudVoice || canSpeakTamilOnDevice(),
+    conversation, session, savedLanguage,
     setLanguage: (language: SpeechLanguage) => {
       settings.language = language;
       localStorage.setItem(LANGUAGE_KEY, language);

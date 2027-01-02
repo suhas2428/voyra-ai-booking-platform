@@ -4,7 +4,7 @@ import { seatsLabel } from "@/lib/domain/seats";
 import { formatDay, formatTime } from "@/lib/domain/time";
 import type { BookingSummary } from "@/lib/domain/types";
 import type { Phrase } from "./language";
-import { inPlace, tamilName, toPlace } from "./tamil/names";
+import { inPlace, isCity, tamilName, toPlace } from "./tamil/names";
 
 /**
  * What Voyra reads aloud before booking or cancelling. It is built here from
@@ -15,10 +15,10 @@ function namesOf(summary: BookingSummary): string {
   return names.length > 0 ? names.join(", ") : summary.bookedBy;
 }
 
-/** "Chennai to Madurai", or a film. In Tamil the places get their Tamil endings. */
+/** "Chennai to Madurai", "T Nagar to Guindy", or a film. In Tamil a city gets its Tamil endings. Areas are said the short way, as people do. */
 export function titlePhrase(title: string): Phrase {
   const [from, to] = title.split(" to ");
-  return { en: title, tanglish: title, ta: from && to ? `${inPlace(from)} இருந்து ${toPlace(to)}` : tamilName(title) };
+  return { en: title, tanglish: title, ta: !from || !to ? tamilName(title) : isCity(from) ? `${inPlace(from)} இருந்து ${toPlace(to)}` : `${tamilName(from)} டு ${tamilName(to)}` };
 }
 
 const RIDE_APP = /^Demo bike ride at (.+) rates$/;

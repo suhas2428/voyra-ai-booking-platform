@@ -36,6 +36,12 @@ function styleOf(text: string): Style | null {
 /** Someone who chose தமிழ் as the listening language gets Tamil, even if they only said "ok" so far. */
 export const defaultStyle = (recognition: SpeechLanguage): Style => (recognition === "ta-IN" ? "ta" : "en");
 
+/** Someone who chose தமிழ் always gets Tamil, also after an English word such as "first one". */
+export function chooseStyle(message: string, earlier: readonly string[], recognition: SpeechLanguage): Style {
+  const style = detectStyle(message, earlier, defaultStyle(recognition));
+  return recognition === "ta-IN" && style === "en" ? "ta" : style;
+}
+
 /** Uses the newest message that shows a clear style, so "ok" does not switch the language. */
 export function detectStyle(message: string, earlier: readonly string[] = [], otherwise: Style = "en"): Style {
   for (const text of [message, ...[...earlier].reverse()]) {

@@ -69,6 +69,9 @@ const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
 /** Longest first, so "Anna Nagar Madurai" is found before "Madurai". */
 const anyName = new RegExp(`(?<![A-Za-z])(?:${Object.keys(NAMES).sort((a, b) => b.length - a.length).map(escape).join("|")})(?![A-Za-z])`, "gi");
 
+const CITIES = new Set(["Chennai", "Coimbatore", "Madurai", "Tiruchirappalli", "Salem", "Tirunelveli", "Bengaluru", "Kochi", "Puducherry", "Hyderabad", "Mysuru", "Thiruvananthapuram"]);
+export const isCity = (name: string): boolean => CITIES.has(name);
+
 /** How a name sounds in Tamil. A name that is not listed, such as a person's, stays as it is. */
 export const tamilName = (name: string): string => spoken.get(name.toLowerCase())?.[0] ?? name;
 /** Every Tamil spelling of a name. */

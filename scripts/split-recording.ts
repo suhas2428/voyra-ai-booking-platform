@@ -38,8 +38,33 @@ export function splitAtPauses(samples: Int16Array, sentences: readonly string[])
     const to = Math.min(loudness.length, (cuts[i]?.start ?? last + 1) + MARGIN);
     return samples.slice(from * FRAME, to * FRAME);
   });
-  // Every sentence must be read at about the same speed. Otherwise a cut is in the wrong place.
-  const pace = pieces.map((piece, i) => piece.length / (sentences[i]!.length + 6));
-  const average = pieces.reduce((sum, piece) => sum + piece.length, 0) / sentences.reduce((sum, text) => sum + text.length + 6, 0);
-  return pace.every((value) => value > average * 0.5 && value < average * 1.9) ? pieces : null;
+  return isInOrder(pieces.map((piece) => piece.length), sentences.map(soundLength)) ? pieces : null;
+}
+
+/** About how long a text takes to say. In Tamil a letter with a dot has no vowel, so it adds little. */
+function soundLength(text: string): number {
+  const tamil = text.match(/[\u0B85-\u0BB9]/g)?.length ?? 0;
+  const dots = text.match(/\u0BCD/g)?.length ?? 0;
+  const latin = text.match(/[a-z0-9]/gi)?.length ?? 0;
+  const stops = text.match(/[.,?!](?= )/g)?.length ?? 0;
+  return 2 + tamil - dots * 0.6 + latin / 2.6 + stops * 2;
+}
+
+/**
+ * Long words must have long pieces. If one cut were missing and another one
+ * extra, all pieces between them would belong to the wrong words, and a price
+ * could be read wrongly. So the lengths must fit, and fit better than when moved by one.
+ */
+function isInOrder(lengths: number[], expected: number[]): boolean {
+  const average = sum(lengths) / sum(expected);
+  if (!lengths.every((length, i) => length > expected[i]! * average * 0.45 && length < expected[i]! * average * 2)) return false;
+  if (lengths.length < 6) return true;
+  const fit = correlation(lengths, expected);
+  return fit > 0.75 && fit > correlation(lengths.slice(1), expected.slice(0, -1)) + 0.1 && fit > correlation(lengths.slice(0, -1), expected.slice(1)) + 0.1;
+}
+const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
+function correlation(a: number[], b: number[]): number {
+  const [meanA, meanB] = [sum(a) / a.length, sum(b) / b.length];
+  const shared = sum(a.map((value, i) => (value - meanA) * (b[i]! - meanB)));
+  return shared / Math.sqrt(sum(a.map((value) => (value - meanA) ** 2)) * sum(b.map((value) => (value - meanB) ** 2)));
 }

@@ -44,7 +44,7 @@ const deviceVoices = (): SpeechSynthesisVoice[] => (hasSpeech() ? speechSynthesi
 export const canSpeakTamilOnDevice = (): boolean => chooseVoice(deviceVoices(), "ta-IN") !== null;
 
 /** Chrome and Android load their voices a moment after the page. */
-export function watchVoices(onChange: () => void): () => void {
+function watchVoices(onChange: () => void): () => void {
   if (!hasSpeech()) return () => {};
   speechSynthesis.addEventListener("voiceschanged", onChange);
   return () => speechSynthesis.removeEventListener("voiceschanged", onChange);
