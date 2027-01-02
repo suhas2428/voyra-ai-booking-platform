@@ -8,6 +8,7 @@ import { PriceLines, TicketBody, TicketHalves } from "@/components/ticket/ticket
 import { Button, LinkButton } from "@/components/ui/button";
 import { InlineError, Notice } from "@/components/ui/notice";
 import { formatInr } from "@/lib/domain/money";
+import { formatPhone } from "@/lib/domain/phone";
 import type { ServiceError } from "@/lib/services/errors";
 import { useBookingStore } from "@/lib/store/booking-store";
 import type { PrepareBookingInput } from "@/lib/validation/schemas";
@@ -16,21 +17,23 @@ import { useSecondsLeft } from "@/lib/store/use-seconds-left";
 import { BookingSteps } from "./booking-steps";
 import { ExpiredHold } from "./expired-hold";
 import { HoldBanner } from "./hold-banner";
+import { WhatsappForm } from "./whatsapp-form";
 import { seatsLabel } from "@/lib/domain/seats";
 
 export function Checkout() {
   const router = useRouter();
   const isReady = useStoreReady();
   const booking = useBookingStore();
-  const { selection, hold, step, setStep, apply, clearPrepared, reset } = booking;
+  const { selection, hold, whatsapp, setWhatsapp, step, setStep, apply, clearPrepared, reset } = booking;
   const [error, setError] = useState<ServiceError | null>(null);
   const [isPaying, setIsPaying] = useState(false);
+  const [isChangingNumber, setIsChangingNumber] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const request = isReady ? buildCheckoutRequest(booking) : null;
   const requestKey = request ? checkoutKey(request) : null;
   // A summary counts only for exactly these booking details.
   const prepared = booking.prepared?.requestKey === requestKey ? booking.prepared : null;
-  const secondsLeft = useSecondsLeft(prepared?.endsAtMs ?? null);
+  const secondsLeft = useSecondsLeft(prepared?.endsAtMs ?? (selection?.kind === "ride" ? null : hold?.endsAtMs) ?? null);
 
   useEffect(() => {
     if (!requestKey) return;
@@ -89,6 +92,16 @@ export function Checkout() {
   }
   const backPath = selection.kind === "ride" ? `/bike?${new URLSearchParams({ ...selection.search })}`
     : selection.kind === "bus" ? `/bus/${selection.eventId}/passengers` : `/shows/${selection.eventId}`;
+  if (!whatsapp || isChangingNumber) {
+    return (
+      <>
+        <BookingSteps kind={selection.kind} current="Review" />
+        {hold && isSeatBooking && <HoldBanner label={`${seatsLabel(hold.seatNos)} held for you`} endsAtMs={hold.endsAtMs} />}
+        <WhatsappForm saved={whatsapp} onCancel={whatsapp ? () => setIsChangingNumber(false) : undefined}
+          onSave={(phone) => { setWhatsapp(phone); setIsChangingNumber(false); }} />
+      </>
+    );
+  }
   if (error && !prepared) {
     return <Notice tone="error" title="We could not prepare this booking" actions={<><Button variant="ink" onClick={reviewAgain}>Try again</Button><LinkButton variant="outline" href={backPath}>Go back</LinkButton></>}>{error.message}</Notice>;
   }
@@ -101,7 +114,9 @@ export function Checkout() {
       <BookingSteps kind={selection.kind} current={isPaymentStep ? "Payment" : "Review"} />
       <HoldBanner label={isSeatBooking ? `${seatsLabel(summary.seats.map((s) => s.seatNo))} held for you` : "Estimate valid for"} endsAtMs={prepared.endsAtMs} />
       <TicketHalves
-        body={<><TicketBody summary={summary} /><p className="mt-4 text-[0.95rem] text-faded">Booked by {summary.bookedBy}</p></>}
+        body={<><TicketBody summary={summary} /><p className="mt-4 text-[0.95rem] text-faded">Booked by {summary.bookedBy}</p>
+          <p className="text-[0.95rem]">PDF ticket for WhatsApp <span className="font-bold">{formatPhone(whatsapp)}</span>{" "}
+            <button type="button" disabled={isPaying} onClick={() => setIsChangingNumber(true)} className="min-h-11 px-1 font-bold underline underline-offset-4">Change number</button></p></>}
         stub={
           <div className="flex h-full flex-col justify-end gap-4">
             <PriceLines summary={summary} />

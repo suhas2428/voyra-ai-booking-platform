@@ -25,7 +25,7 @@ async function holdOnBus(customer: Customer, seatCount: number, date?: string) {
   const seatNos = bus.free.slice(0, seatCount);
   const hold = await holdSeats({ kind: "bus", eventId: bus.id, seatNos }, customer.holderId);
   const request: PrepareBookingInput = {
-    kind: "bus", holdId: hold.holdId, boardingId: bus.boardingPoints[0]!.id, droppingId: bus.droppingPoints[0]!.id,
+    kind: "bus", whatsapp: "98765 43210", holdId: hold.holdId, boardingId: bus.boardingPoints[0]!.id, droppingId: bus.droppingPoints[0]!.id,
     passengers: seatNos.map((seatNo, i) => ({ seatNo, name: `Passenger ${"ABCDEF"[i]}`, age: 30 + i, gender: "female" })),
   };
   return { bus, seatNos, hold, request };
@@ -136,12 +136,12 @@ describe("booking", () => {
   it("books a show and a ride", async () => {
     const show = await findShow(2);
     const hold = await holdSeats({ kind: "movie", eventId: show.id, seatNos: show.free.slice(0, 2) }, bala.holderId);
-    const film = await prepareBooking({ kind: "movie", holdId: hold.holdId }, bala);
+    const film = await prepareBooking({ kind: "movie", whatsapp: "+91 98765 43210", holdId: hold.holdId }, bala);
     const filmBooking = await confirmBooking(film.token, bala.userId);
     expect((await getMyBooking(bala.db, filmBooking.code)).summary.title).toBe("Kadaisi Bus");
 
     const ride = await prepareBooking({
-      kind: "ride", city: "chennai", pickup: "chennai-t-nagar", drop: "chennai-guindy", when: "now", providerId: "rapido",
+      kind: "ride", whatsapp: "9876543210", city: "chennai", pickup: "chennai-t-nagar", drop: "chennai-guindy", when: "now", providerId: "rapido",
     }, bala);
     expect(ride.summary.isFareEstimated).toBe(true);
     const booked = await getMyBooking(bala.db, (await confirmBooking(ride.token, bala.userId)).code);

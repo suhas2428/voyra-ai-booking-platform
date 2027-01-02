@@ -385,13 +385,38 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"ticket_deliveries": {
+                  Row: {
+                    "attempts": number,"booking_id": string,"failure": string | null,"message_id": string | null,"phone": string,"status": string,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "attempts"?: number,"booking_id": string,"failure"?: string | null,"message_id"?: string | null,"phone": string,"status"?: string,"updated_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "attempts"?: number,"booking_id"?: string,"failure"?: string | null,"message_id"?: string | null,"phone"?: string,"status"?: string,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "ticket_deliveries_booking_id_fkey"
+      columns: ["booking_id"]
+isOneToOne: true
+      referencedRelation: "bookings"
+      referencedColumns: ["id"]
+    }
+                  ]
                 }
           }
           Views: {
             [_ in never]: never
           }
           Functions: {
-            "confirm_booking":
+            "claim_ticket_delivery":
+{ Args: { "p_code": string,"p_user_id": string }; Returns: {
+              "booking_id": string,"phone": string
+            }[]
+                           },
+"confirm_booking":
 { Args: { "p_token_hash": string,"p_user_id": string }; Returns: {
               "already_confirmed": boolean,"booking_code": string
             }[]

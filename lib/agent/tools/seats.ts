@@ -116,7 +116,7 @@ export const selectSeats = defineTool({
     if (!count) throw new AppError("INVALID_INPUT", "How many tickets are needed?");
     const wish = { count, area: input.area ?? wishes.area, seatType: input.seat_type ?? wishes.seatType };
     const seatNos = input.seat_nos ? checkSeats(event.seats, input.seat_nos) : suggestSeats(event.seats, wish);
-    if (!seatNos) throw new AppError("INVALID_INPUT", `There are not ${count} free seats like that here. Try another place or another time.`);
+    if (!seatNos) throw new AppError("INVALID_INPUT", count === 1 ? "No seat like that is free here. Try another place or another time." : `There are not ${count} free seats like that here. Try another place or another time.`);
 
     turn.emit({ type: "wishes", wishes: wish }, { type: "seats", seatNos });
     const chosen = event.seats.filter((seat) => seatNos.includes(seat.seatNo));

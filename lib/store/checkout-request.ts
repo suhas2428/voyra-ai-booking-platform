@@ -1,18 +1,18 @@
 import type { PrepareBookingInput } from "@/lib/validation/schemas";
 import { EMPTY_PASSENGER, type BookingData } from "./booking-state";
 
-type CheckoutParts = Pick<BookingData, "selection" | "hold" | "boardingId" | "droppingId" | "passengers">;
+type CheckoutParts = Pick<BookingData, "selection" | "hold" | "boardingId" | "droppingId" | "passengers" | "whatsapp">;
 
 /** Turns the booking in progress into the input for prepareBooking, or null when something is missing. */
 export function buildCheckoutRequest(booking: CheckoutParts): PrepareBookingInput | null {
-  const { selection, hold, boardingId, droppingId, passengers } = booking;
-  if (!selection) return null;
-  if (selection.kind === "ride") return { kind: "ride", ...selection.search, providerId: selection.providerId };
+  const { selection, hold, boardingId, droppingId, passengers, whatsapp } = booking;
+  if (!selection || !whatsapp) return null;
+  if (selection.kind === "ride") return { kind: "ride", whatsapp, ...selection.search, providerId: selection.providerId };
   if (!hold) return null;
-  if (selection.kind === "movie") return { kind: "movie", holdId: hold.holdId };
+  if (selection.kind === "movie") return { kind: "movie", whatsapp, holdId: hold.holdId };
   if (!boardingId || !droppingId) return null;
   return {
-    kind: "bus", holdId: hold.holdId, boardingId, droppingId,
+    kind: "bus", whatsapp, holdId: hold.holdId, boardingId, droppingId,
     passengers: hold.seatNos.map((seatNo) => {
       const draft = passengers[seatNo] ?? EMPTY_PASSENGER;
       // The server's rules reject an empty gender, so the cast cannot let bad data through.

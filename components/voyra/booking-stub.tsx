@@ -1,6 +1,7 @@
 "use client";
 
 import { formatInr } from "@/lib/domain/money";
+import { formatPhone } from "@/lib/domain/phone";
 import { formatDateLabel } from "@/lib/domain/time";
 import type { BookingData } from "@/lib/store/booking-state";
 import { useBookingStore } from "@/lib/store/booking-store";
@@ -10,7 +11,7 @@ const readable = (id: string) => id.split("-").map((word) => word.charAt(0).toUp
 
 interface Fact { label: string; value: string }
 
-function factsOf({ selection, wishes, seatNos, passengers, prepared }: BookingData): { title: string | null; facts: Fact[] } {
+function factsOf({ selection, wishes, seatNos, passengers, whatsapp, prepared }: BookingData): { title: string | null; facts: Fact[] } {
   const { kind, from, to, city, date, count, pickup, drop } = wishes;
   const places = kind === "movie" ? [city] : kind === "ride" ? [pickup, drop].map((id) => (id && city ? id.replace(`${city}-`, "") : id)) : [from, to];
   const searched = places.flatMap((id) => (id ? [readable(id)] : [])).join(" to ");
@@ -20,6 +21,7 @@ function factsOf({ selection, wishes, seatNos, passengers, prepared }: BookingDa
     { label: "Day", value: kind !== "ride" && date ? formatDateLabel(date) : "" },
     { label: seatNos.length > 0 ? "Seats" : "Tickets", value: seatNos.join(", ") || (count && kind !== "ride" ? String(count) : "") },
     { label: "For", value: names.join(", ") },
+    { label: "Send to", value: whatsapp ? formatPhone(whatsapp) : "" },
     { label: prepared?.summary.isFareEstimated ? "Estimate" : "Total", value: prepared ? formatInr(prepared.summary.totalInr) : "" },
   ];
   return { title, facts: facts.filter((fact) => fact.value) };

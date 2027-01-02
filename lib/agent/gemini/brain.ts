@@ -42,7 +42,7 @@ export async function answerWithGemini(
   { style, isLoggedIn, settings }: { style: Style; isLoggedIn: boolean; settings: GeminiSettings },
 ): Promise<WrittenReply | null> {
   const ask = createGemini(settings);
-  const context = buildContext(request, style, isLoggedIn, turn.now);
+  const context = buildContext(request, style, isLoggedIn, turn.now, turn.booking.whatsapp !== null);
   const transcript = request.history.map(({ role, text }) => `${role === "user" ? "Traveller" : "Voyra"}: ${text}`).join("\n");
   const steps: Step[] = [userText(`CONTEXT\n${context}\n\nCONVERSATION SO FAR\n${transcript || "(new)"}\n\nTRAVELLER SAYS\n${request.message}`)];
   const startedAt = Date.now();

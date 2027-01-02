@@ -34,6 +34,7 @@ interface BookingActions {
   setStops: (stops: { boardingId?: string; droppingId?: string }) => void;
   setHold: (hold: SeatHold) => void;
   setPassenger: (seatNo: string, passenger: Partial<PassengerDraft>) => void;
+  setWhatsapp: (phone: string) => void;
   clearPrepared: () => void;
   reset: () => void;
 }
@@ -65,13 +66,14 @@ export const useBookingStore = create<BookingStore>()(
           type: "passengers",
           passengers: { [seatNo]: { ...EMPTY_PASSENGER, ...get().passengers[seatNo], ...passenger } },
         }),
+        setWhatsapp: (phone) => apply({ type: "whatsapp", phone }),
         clearPrepared: () => set({ prepared: null }),
         reset: () => apply({ type: "startOver" }),
       };
     },
     {
       name: "voyra-booking",
-      version: 2,
+      version: 3,
       // Older saved bookings have a different shape, so they start fresh.
       migrate: () => ({ ...EMPTY_BOOKING }),
       // Each browser tab keeps its own booking, and it survives the login page.

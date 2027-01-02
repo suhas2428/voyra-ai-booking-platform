@@ -44,10 +44,10 @@ const KEPT_LINES = 40;
 
 /** The choices the server needs. An ended hold and over-long typing are left out. */
 export function toSnapshot(booking: BookingData): BookingSnapshot {
-  const { step, busSearch, movieSearch, rideSearch, busFilters, selection, seatNos, boardingId, droppingId, hold, passengers, wishes } = booking;
+  const { step, busSearch, movieSearch, rideSearch, busFilters, selection, seatNos, boardingId, droppingId, hold, passengers, whatsapp, wishes } = booking;
   const clipped = Object.entries(passengers).map(([seatNo, p]) => [seatNo, { ...p, name: p.name.slice(0, 60), age: p.age.slice(0, 3) }]);
   return {
-    step, busSearch, movieSearch, rideSearch, busFilters, selection, seatNos, boardingId, droppingId, wishes,
+    step, busSearch, movieSearch, rideSearch, busFilters, selection, seatNos, boardingId, droppingId, whatsapp, wishes,
     hold: hold && hold.endsAtMs > Date.now() ? hold : null,
     passengers: Object.fromEntries(clipped),
   };

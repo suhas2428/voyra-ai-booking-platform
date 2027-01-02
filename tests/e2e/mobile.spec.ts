@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { fillPassengers, inDays, openBus, payWithDemoMoney, pickSeats, signUp } from "./helpers";
+import { fillPassengers, giveWhatsapp, inDays, openBus, payWithDemoMoney, pickSeats, signUp } from "./helpers";
 
 async function expectNoSideScroll(page: Page): Promise<void> {
   const overflow = await page.evaluate(() => {
@@ -32,6 +32,9 @@ test("a full bus booking works on a phone", async ({ page }) => {
   await page.getByRole("button", { name: "Review booking" }).click();
   await page.getByRole("link", { name: "Create an account" }).click();
   await signUp(page, "Phone User");
+  await expect(page.getByLabel("WhatsApp number")).toBeVisible();
+  await expectNoSideScroll(page);
+  await giveWhatsapp(page);
   await expect(page.getByRole("heading", { name: "Check your ticket" })).toBeVisible();
   await expectNoSideScroll(page);
   await payWithDemoMoney(page);
@@ -60,8 +63,15 @@ test("seats chosen by Voyra can be seen on a phone, on either deck", async ({ pa
     await page.getByRole("button", { name: "Send" }).click();
     await expect(page.getByRole("status").filter({ hasText: "Tap to talk" })).toBeVisible();
   };
-  await say("one sleeper from Chennai to Coimbatore tomorrow");
-  await say("first one");
+  // A busy day may have a full deck, so look for a bus with free berths on both.
+  const free = (deck: string) => page.locator(`[data-seat^="${deck}"][aria-disabled="false"]`);
+  for (let day = 1; day <= 6; day++) {
+    const date = new Date(`${inDays(day)}T00:00:00Z`).toLocaleDateString("en-GB", { timeZone: "UTC", day: "numeric", month: "long" });
+    await say(`one sleeper from Chennai to Coimbatore on ${date}`);
+    await say("first one");
+    await expect(page.getByRole("heading", { name: "Choose your seats" })).toBeVisible();
+    if (await free("U").count() > 0 && await free("L").count() > 0) break;
+  }
   for (const deck of ["upper", "lower"]) {
     await say(`${deck} berth`);
     const picked = page.locator('[data-seat][aria-pressed="true"]');

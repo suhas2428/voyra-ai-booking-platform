@@ -15,6 +15,7 @@ async function newClient(options: Partial<Parameters<typeof createVoiceClient>[0
 }
 afterAll(() => deleteUsers(users));
 
+const NUMBER = "98765 43210";
 const BUS = "Naalaiku night Chennai la irunthu Madurai ku rendu sleeper ticket book pannu";
 
 describe("conversation 1: a bus in Tanglish", () => {
@@ -36,14 +37,16 @@ describe("conversation 1: a bus in Tanglish", () => {
     // The price that was quoted is the price of a sleeper, not of the cheapest seat.
     expect(offer).toContain(Math.min(...trip.seats.filter((s) => s.category.endsWith("_berth") && s.status !== "booked" && s.status !== "held").map((s) => s.priceInr)).toLocaleString("en-IN"));
 
-    const readBack = await say("Priya 24 female, Arun 26 male");
+    expect(await say("Priya 24 female, Arun 26 male")).toMatch(/WhatsApp number/);
+    const readBack = await say(NUMBER);
     const total = client.booking.prepared!.summary.totalInr.toLocaleString("en-IN");
-    for (const detail of ["Chennai to Madurai", "pm", ...seatNos, "Priya", "Arun", total]) expect(readBack).toContain(detail);
+    for (const detail of ["Chennai to Madurai", "pm", ...seatNos, "Priya", "Arun", total, "+91 98765 43210"]) expect(readBack).toContain(detail);
     expect(await getMyBookings(user.db)).toHaveLength(0);
 
     const done = await say("seri");
     const [booking] = await getMyBookings(user.db);
     expect(done).toContain(booking!.code);
+    expect(booking!.summary.whatsapp).toBe("+919876543210");
     expect(client.path).toBe(`/bookings/${booking!.code}`);
     expect(booking!.summary.seats.map((seat) => seat.passenger?.name)).toEqual(["Priya", "Arun"]);
   });
@@ -57,7 +60,8 @@ describe("conversation 2: a film in the middle row", () => {
     // Late at night nothing is left today, so Voyra suggests the next day instead of inventing a show.
     if (client.booking.wishes.proposedDate) offer = await say("seri");
     expect(offer).toMatch(/\d{1,2}:\d{2}/);
-    const readBack = await say("mudhal option");
+    expect(await say("mudhal option")).toMatch(/WhatsApp number/);
+    const readBack = await say(NUMBER);
     expect(client.booking.seatNos).toHaveLength(3);
     expect(client.booking.seatNos.every((seatNo) => /^[C-H]/.test(seatNo))).toBe(true);
     expect(readBack).toContain("Kavya R");
@@ -73,7 +77,8 @@ describe("conversation 3: the best bike app", () => {
     expect(advice).toMatch(/Rapido|Uber|Ola|Namma Yatri/);
     expect(advice).toMatch(/estimate/i);
     expect(client.path).toMatch(/^\/bike\?city=chennai&pickup=chennai-t-nagar&drop=chennai-guindy/);
-    expect(await say("seri")).toMatch(/Estimated fare/);
+    expect(await say("seri")).toMatch(/WhatsApp number/);
+    expect(await say("en number nine eight seven six five four three two one zero")).toMatch(/Estimated fare/);
     await say("aama");
     expect((await getMyBookings(user.db))[0]!.summary.isFareEstimated).toBe(true);
   });
@@ -96,7 +101,7 @@ describe("conversation 4: changing the date after choosing seats", () => {
     expect(client.booking.selection).not.toEqual(first.selection);
     expect(client.booking.seatNos).toHaveLength(2);
     expect(Object.values(client.booking.passengers)[0]).toEqual({ name: "Priya", age: "24", gender: "female" });
-    await say("Arun 26 male");
+    await say("Arun 26 male 9876543210");
     await say("yes");
     expect((await getMyBookings(user.db))[0]!.summary.seats).toHaveLength(2);
   });
@@ -107,6 +112,7 @@ describe("conversation 5: no means no", () => {
     const made = await newClient();
     await made.say("Ippo T Nagar la irunthu Guindy ku bike venum");
     await made.say("seri");
+    await made.say(NUMBER);
     expect(made.conversation.getState().pending?.kind).toBe("book");
     return made;
   };
@@ -142,6 +148,7 @@ describe("conversation 6: cancelling the latest booking", () => {
     made = await newClient();
     await made.say("Ippo T Nagar la irunthu Guindy ku bike venum");
     await made.say("seri");
+    await made.say(NUMBER);
     await made.say("seri");
   });
   it("keeps the booking after a no, and cancels it after a yes", async () => {
@@ -159,6 +166,24 @@ describe("conversation 6: cancelling the latest booking", () => {
   });
 });
 
+describe("the WhatsApp number", () => {
+  it("is asked again when digits are missing, and can be changed before the yes", async () => {
+    const { user, client, conversation, say } = await newClient();
+    await say("bike from T Nagar to Guindy");
+    await say("yes");
+    expect(await say("98765 4321")).toMatch(/all 10 digits/);
+    expect(client.booking.whatsapp).toBeNull();
+    expect(await say("98765 43210")).toContain("+91 98765 43210");
+    const { token } = conversation.getState().pending!;
+    expect(await say("change the number to 91234 56780")).toContain("+91 91234 56780");
+    expect(conversation.getState().pending!.token).not.toBe(token);
+    await say("yes");
+    expect((await getMyBookings(user.db))[0]!.summary.whatsapp).toBe("+919123456780");
+    // The next booking asks again, because it may be for someone else.
+    expect(client.booking.whatsapp).toBeNull();
+  });
+});
+
 describe("login and secrets", () => {
   it("opens the login page, then repeats a cancel request by itself", async () => {
     const { client, conversation, say } = await newClient({ isLoggedIn: false });
@@ -172,12 +197,15 @@ describe("login and secrets", () => {
     await say(BUS);
     await say("first one");
     await say("Priya 24 female, Arun 26 male");
+    await say(NUMBER);
     expect(client.path).toBe("/login?next=/checkout");
     expect(client.booking.hold?.seatNos).toHaveLength(2);
     expect(conversation.isWaitingToReview()).toBe(true);
   });
   it("never accepts an OTP or a password", async () => {
-    const { say } = await newClient();
+    const { client, say } = await newClient();
     expect(await say("my otp is 4321")).toMatch(/do not tell me/i);
+    expect(await say("my password is 9876543210")).toMatch(/do not tell me/i);
+    expect(client.booking.whatsapp).toBeNull();
   });
 });

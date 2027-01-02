@@ -62,6 +62,9 @@ const timeFormat = new Intl.DateTimeFormat("en-IN", {
 const dayFormat = new Intl.DateTimeFormat("en-IN", {
   timeZone: TIME_ZONE, weekday: "short", day: "numeric", month: "short",
 });
+const fullDayFormat = new Intl.DateTimeFormat("en-IN", {
+  timeZone: TIME_ZONE, weekday: "short", day: "numeric", month: "short", year: "numeric",
+});
 const longDayFormat = new Intl.DateTimeFormat("en-IN", {
   timeZone: TIME_ZONE, weekday: "long", day: "numeric", month: "long",
 });
@@ -72,6 +75,11 @@ export function formatTime(iso: string): string {
 
 export function formatDay(iso: string): string {
   return dayFormat.format(new Date(iso));
+}
+
+/** With the year, for printed tickets. */
+export function formatFullDay(iso: string): string {
+  return fullDayFormat.format(new Date(iso));
 }
 
 export function formatDateLabel(date: IsoDate): string {

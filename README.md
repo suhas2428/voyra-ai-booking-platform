@@ -11,17 +11,18 @@ This is a college project. Every bus, film, theatre, booking and payment is demo
 1. [What you can do](#what-you-can-do)
 2. [Set it up](#set-it-up)
 3. [Turn on the AI](#turn-on-the-ai)
-4. [Commands](#commands)
-5. [Architecture](#architecture)
-6. [How Voyra works](#how-voyra-works)
-7. [How a seat stays yours](#how-a-seat-stays-yours)
-8. [Security](#security)
-9. [Test the real microphone](#test-the-real-microphone)
-10. [3-minute demo script](#3-minute-demo-script)
-11. [10 likely viva questions](#10-likely-viva-questions)
-12. [Put it online](#put-it-online)
-13. [Known limits](#known-limits)
-14. [If something goes wrong](#if-something-goes-wrong)
+4. [Send tickets on WhatsApp](#send-tickets-on-whatsapp)
+5. [Commands](#commands)
+6. [Architecture](#architecture)
+7. [How Voyra works](#how-voyra-works)
+8. [How a seat stays yours](#how-a-seat-stays-yours)
+9. [Security](#security)
+10. [Test the real microphone](#test-the-real-microphone)
+11. [3-minute demo script](#3-minute-demo-script)
+12. [12 likely viva questions](#12-likely-viva-questions)
+13. [Put it online](#put-it-online)
+14. [Known limits](#known-limits)
+15. [If something goes wrong](#if-something-goes-wrong)
 
 ## What you can do
 
@@ -29,6 +30,7 @@ This is a college project. Every bus, film, theatre, booking and payment is demo
 - **Movies:** choose a city, film, showtime and seats in 8 theatres.
 - **Bike:** compare estimated fares and times for Rapido, Uber, Ola and Namma Yatri, see the cheapest, the fastest and the best overall with the reason, then open the provider's site or book a demo ride.
 - **Voice:** tap **Talk to Voyra** on any page and say what you want. Results open, seats light up and the summary fills in as you talk. You can also type to Voyra.
+- **WhatsApp ticket:** every booking asks for a WhatsApp number and makes a one-page PDF ticket for it. See [Send tickets on WhatsApp](#send-tickets-on-whatsapp).
 - **My bookings:** upcoming and past trips, QR tickets, and cancellation with a refund worked out before you confirm.
 
 You only need an account at checkout, and the booking continues after you log in.
@@ -46,11 +48,12 @@ You need [Node.js](https://nodejs.org) 22.12 or newer. Check with `node --versio
    ```
 
 2. Create a free project at [supabase.com](https://supabase.com). Wait until it is ready.
-3. Open **SQL Editor** in the dashboard. Paste and run these three files, one at a time, **in this order**:
+3. Open **SQL Editor** in the dashboard. Paste and run these four files, one at a time, **in this order**:
    1. `supabase/migrations/20270101000100_tables.sql`
    2. `supabase/migrations/20270101000200_functions.sql`
    3. `supabase/migrations/20270101000300_security.sql`
-4. In the **Authentication** settings, open the **Email** provider and turn **Confirm email** off. Supabase's built-in email is heavily rate limited, so this keeps a live demo safe. (Confirmation does work if you leave it on and add your own email service.)
+   4. `supabase/migrations/20270102000100_ticket_deliveries.sql`
+4. Open **Authentication > Sign In / Providers**. Under **User Signups**, turn **Confirm email** off and save. Leave the **Email** provider itself on. Supabase's built-in email is heavily rate limited, so this keeps a live demo safe. (Confirmation does work if you leave it on and add your own email service.)
 5. Copy the settings file:
 
    ```bash
@@ -107,6 +110,49 @@ Without a key, Voyra runs in **Demo Mode**: scripted replies that book real demo
    ```
 
 Google retires models often. Its release notes list `gemini-3.7-flash` as deprecated, so if you see errors, set `GEMINI_MODEL=gemini-3.8-flash`. Check which models have free quota, and how much, in AI Studio. On the free tier Google may use your text to improve its products, so use made-up names in demos.
+
+## Send tickets on WhatsApp
+
+Every booking, by hand or by voice, asks for a WhatsApp number. After the booking, the ticket page offers the PDF in two ways:
+
+| | One tap (works now, free) | Automatic (needs Meta's keys) |
+| --- | --- | --- |
+| What happens | **Send on WhatsApp** opens the chat with that number. The message and a private link to the PDF are already typed, and you tap send | VOYRA sends the PDF file itself, just after the booking |
+| Sender | Your own WhatsApp | The WhatsApp Business number |
+| Cost | Free | Meta charges for each message. Its test number is meant for development and reaches only a few numbers that you verify first |
+
+**Download PDF** is always there, and most phones also show **Share PDF file**, which hands the real file to WhatsApp.
+
+WhatsApp does not let a website send a file by itself without Meta's official service. Libraries that automate WhatsApp Web break its rules and can get a number banned, so VOYRA does not use them.
+
+To turn on automatic sending:
+
+1. At [developers.facebook.com](https://developers.facebook.com), create an app and add **WhatsApp**. Meta gives you a test number.
+2. On the app's WhatsApp **API Setup** page, add the numbers that may receive tickets, and verify each with the code it gets.
+3. In **WhatsApp Manager > Message templates**, create a template:
+   - Category **Utility**, name `voyra_ticket`, language **English**
+   - Header: **Media > Document**
+   - Body:
+
+     ```text
+     Hello {{1}}, your VOYRA demo ticket is ready.
+     Trip or show: {{2}}
+     When: {{3}}
+     Booking ID: {{4}}
+     This is a college project demo. It is not valid for travel or entry.
+     ```
+
+   Wait until its status is **Active**. If its language code is not `en`, set `WHATSAPP_TEMPLATE_LANGUAGE` to match, for example `en_US`.
+4. Create a permanent token with a **System User** in Meta Business settings, with the `whatsapp_business_messaging` permission. The token on the API Setup page stops working after a short time.
+5. Add these to `.env.local`, or in Vercel under **Settings > Environment Variables**, then restart or redeploy:
+
+   ```text
+   WHATSAPP_ACCESS_TOKEN=your-token
+   WHATSAPP_PHONE_NUMBER_ID=the ID under the test number, not the phone number
+   WHATSAPP_TEMPLATE=voyra_ticket
+   ```
+
+Meta changes its pages and prices often, so read the current [pricing page](https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing) before you add a payment method. Automatic sending was tested with a pretend WhatsApp server, not with Meta's.
 
 ## Commands
 
@@ -170,6 +216,7 @@ The database and browser tests create and remove their own test users. Run them 
 | `lib/services/` | The booking service functions |
 | `lib/agent/` | Voyra's tools, rules, Gemini client and Demo Mode |
 | `lib/voice/` | Speech recognition, speech output and the listening cycle |
+| `lib/tickets/` | The PDF ticket and its private link |
 | `lib/domain/` | Pure rules, easy to test |
 | `lib/store/` | The shared booking store |
 | `supabase/migrations/` | Tables, functions, security policies |
@@ -220,6 +267,9 @@ Cancellation uses the same two steps: prepare shows the refund, confirm does it 
 - Guests are recognised by a random `httpOnly` cookie, so holds work before login.
 - Errors are typed, with friendly messages. Raw errors go to the server log only.
 - The Gemini key stays on the server. The AI has no tool that can confirm a booking or a cancellation.
+- The app picks the WhatsApp number out of your words before they go to Gemini, so the AI gets "[phone number]" instead. The number is stored with your booking, never written to the log, and not printed on the PDF.
+- The PDF link in a WhatsApp message is signed by the server and stops working 24 hours after the trip. Anyone you forward it to can open the ticket, like a paper ticket.
+- At most 10 tickets a day go to one number or from one account, and each booking is sent once, so VOYRA cannot be used to flood a phone.
 - Voyra never asks for passwords, OTPs or payment details, and opens the login page when an account is needed.
 - `/api/voyra` accepts requests from this site only, limits their size, and allows 30 AI turns a minute from one address.
 - Checkout is labelled "Demo payment" and has no field for a card, UPI ID or bank account.
@@ -270,15 +320,15 @@ Repeat the six conversations with your Gemini key set. The **Demo Mode** label m
 | 0:00 | Open the home page. Click Bus, Movies, Bike | "One place for three kinds of booking, by hand or by voice. This is demo data, and no money moves." |
 | 0:15 | Tap **Talk to Voyra**: "Naalaiku night Chennai la irunthu Madurai ku rendu sleeper ticket book pannu" | "I gave the route, day, time, seat type and number in one Tanglish sentence. It asks only for what is missing." |
 | 0:40 | "First one" | "The seats light up. Voice and clicks change the same booking store." |
-| 0:55 | "Priya 24 female, Arun 26 male" | "Now it reads everything back. The app writes this summary, not the AI." |
+| 0:55 | "Priya 24 female, Arun 26 male", then your WhatsApp number | "Now it reads everything back. The app writes this summary, not the AI." |
 | 1:15 | "No" | "Nothing is booked. The AI has no confirm tool." |
-| 1:25 | "Ippo T Nagar la irunthu Guindy ku bike venum, entha app best?" then "aama" | "It compares four apps, gives a reason, and says the fare is an estimate." |
-| 1:45 | "Aama" at the read-back. The ticket prints | "A clear yes lets the app confirm." |
+| 1:25 | "Ippo T Nagar la irunthu Guindy ku bike venum, entha app best?" then "aama" and your number | "It compares four apps, gives a reason, and says the fare is an estimate." |
+| 1:45 | "Aama" at the read-back. The ticket prints | "A clear yes lets the app confirm. The PDF ticket is ready for WhatsApp." |
 | 2:00 | Close Voyra. Open one bus in two windows, the second in private mode. Hold the same seat in both | "The second is refused. A unique rule in Postgres decides, not the browser." |
 | 2:30 | Talk to Voyra: "Cancel my latest booking", then "yes" | "The refund is worked out on the server and read out first." |
 | 2:45 | Show the architecture diagram | "The pages and the voice agent use the same services, so both follow the same rules." |
 
-## 10 likely viva questions
+## 12 likely viva questions
 
 **1. How does the voice agent work, from speech to ticket?**
 The browser's speech recognition turns speech into text. Our server sends the text to Gemini with a list of tools. Gemini chooses a tool, our server checks the input and runs the same service the website uses, and Gemini turns the result into a short reply. The browser speaks it. Seats and pages change through the shared booking store.
@@ -310,20 +360,26 @@ The server tries once more, then explains politely. The booking stays in the sto
 **10. How did you test it?**
 Unit tests cover prices, refunds, yes and no answers, Tanglish and the listening cycle. Database tests cover races, expiry, privacy and the six conversations. A pretend Gemini server tests rate limits and invented prices. Browser tests complete bookings by hand and through Voyra's text box, with a pretend microphone, on desktop and on a 360px phone. The real microphone is checked by hand with the checklist above.
 
+**11. How does the PDF ticket reach WhatsApp?**
+The server draws the PDF with PDFKit from the saved booking, never from what the browser sends. With Meta's keys, it uploads the file to the WhatsApp Cloud API and sends an approved template message. This runs after the booking is answered, so a WhatsApp problem can never lose a booking. Without keys, a button opens WhatsApp with a signed link to the PDF.
+
+**12. How do you stop a ticket being sent twice, or opened by a stranger?**
+Each booking has one row in `ticket_deliveries`, and only the request that claims the row may send. The PDF link carries an HMAC signature made with a secret that only the server has, so nobody can build a link from a booking ID.
+
 ## Put it online
 
 The production build on Vercel creates the tables and the demo data itself, so you do not run any SQL by hand.
 
 1. At [vercel.com](https://vercel.com), import this repository, or open the project if it already exists. A deployment without a database stops with a clear message instead of publishing a broken site.
 2. In the project, open **Storage** and create a **Supabase** database on the free plan. Choose the **Mumbai** region, and connect it to this project for **Production**. Vercel adds the keys for you. Use a **new** database, not one that belongs to another project.
-3. In Supabase (**Open in Supabase** on the same page), turn off **Confirm email** under **Authentication**, in the **Email** provider. Otherwise new visitors cannot finish signing up.
+3. In Supabase (**Open in Supabase** on the same page), open **Authentication > Sign In / Providers** and turn off **Confirm email** under **User Signups**. Leave the **Email** provider on. Otherwise new visitors cannot finish signing up.
 4. Under **Authentication > URL Configuration**, set the Site URL to your Vercel address.
 5. In Vercel, open **Deployments** and redeploy to production.
 6. For the AI, add `GEMINI_API_KEY` under **Settings > Environment Variables** and redeploy. Without it, Voyra runs in Demo Mode.
 
 Every production deployment also adds missing days of demo data and keeps bookings. **Redeploy on the morning of your demo.**
 
-If you use a Supabase project that was not added through Vercel, add the variables from `.env.example` yourself and run the three SQL files first, as in option A above.
+If you use a Supabase project that was not added through Vercel, add the variables from `.env.example` yourself and run the four SQL files first, as in option A above.
 
 ## Known limits
 
@@ -335,6 +391,8 @@ If you use a Supabase project that was not added through Vercel, add the variabl
 - Demo Mode understands common ways to ask for a booking, not free conversation.
 - The limit on AI turns is kept in memory, so on Vercel each server copy counts separately. It slows misuse but does not fully stop it.
 - Reloading the page clears the conversation. The booking stays in that tab.
+- "Sent" means that WhatsApp accepted the message. VOYRA does not track whether the phone received or opened it.
+- The number is not verified with a code, so check it in the summary before you pay.
 - There is no password reset, and changing a booking means cancelling it and booking again.
 - QR codes contain the booking ID for show. There is no scanner app.
 - Supabase may pause free projects that are not used for a while. Open the dashboard the day before your demo.
@@ -345,12 +403,13 @@ If you use a Supabase project that was not added through Vercel, add the variabl
 | --- | --- |
 | "Missing or invalid environment variables" in the terminal | Fill in every value in `.env.local`, then restart |
 | No buses or films | Run `npm run demo:refresh`, or redeploy if the site is on Vercel |
-| "Could not find the function" in the terminal | Run the three SQL files again, in order, in a new project |
+| "Could not find the function" in the terminal | Run the four SQL files again, in order, in a new project |
 | The **Demo Mode** label stays after you add a key | Check the name `GEMINI_API_KEY` in `.env.local`, then restart |
 | Voyra says the AI is busy | Your free quota is used up. Wait, choose **Use Demo Mode for now**, or finish by hand |
 | Voyra always fails with a key | Set `GEMINI_MODEL=gemini-3.8-flash`, and check the key in AI Studio |
 | The microphone does nothing | Use Chrome, `localhost` or `https`, and allow the microphone |
 | Sign up asks you to check your email, but nothing arrives | Turn off **Confirm email** (step 4 of option A) |
+| "Not sent" on the ticket page | The reason is in the server log after `[whatsapp]`. 190: the token has expired. 131030: add the number to the test list. 132001: the template name or language does not match, or it is not approved |
 | Port 3000 is busy | `npm run dev -- -p 3001`, and set `SITE_URL` to match |
 
 ## Credits

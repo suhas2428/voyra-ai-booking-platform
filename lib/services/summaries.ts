@@ -32,6 +32,7 @@ export const summarySchema: z.ZodType<BookingSummary> = z.object({
   feeInr: z.number(),
   totalInr: z.number(),
   isFareEstimated: z.boolean(),
+  whatsapp: z.string().optional(),
   movieId: z.string().optional(),
   providerId: z.enum(RIDE_PROVIDERS).optional(),
 });

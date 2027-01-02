@@ -69,6 +69,8 @@ export interface BookingData {
   droppingId: string | null;
   hold: LocalHold | null;
   passengers: Record<string, PassengerDraft>;
+  /** Where the PDF ticket goes, for example "+919876543210". */
+  whatsapp: string | null;
   prepared: LocalPrepared | null;
   wishes: Wishes;
   /** Options Voyra is pointing at on screen. */
@@ -78,7 +80,7 @@ export interface BookingData {
 export const EMPTY_BOOKING: BookingData = {
   step: "search", busSearch: null, movieSearch: null, rideSearch: null, busFilters: DEFAULT_BUS_FILTERS,
   selection: null, seatNos: [], boardingId: null, droppingId: null, hold: null, passengers: {},
-  prepared: null, wishes: EMPTY_WISHES, highlightedIds: [],
+  whatsapp: null, prepared: null, wishes: EMPTY_WISHES, highlightedIds: [],
 };
 
 const NO_SEATS = { seatNos: [], boardingId: null, droppingId: null, hold: null, passengers: {}, prepared: null };
@@ -94,6 +96,7 @@ export type BookingAction =
   | { type: "stops"; boardingId?: string; droppingId?: string }
   | { type: "hold"; hold: SeatHold }
   | { type: "passengers"; passengers: Record<string, PassengerDraft> }
+  | { type: "whatsapp"; phone: string }
   | { type: "prepared"; prepared: PreparedBooking; requestKey: string }
   | { type: "wishes"; wishes: Partial<Wishes> }
   | { type: "leaveSelection" }
@@ -138,12 +141,13 @@ export function changeBooking(data: BookingData, action: BookingAction): Partial
       passengers: seatPassengers(data, action.hold.seatNos),
     };
     case "passengers": return { passengers: { ...data.passengers, ...action.passengers } };
+    case "whatsapp": return { whatsapp: action.phone };
     case "prepared": return {
       step: "review",
       prepared: { ...action.prepared, endsAtMs: localEndMs(action.prepared), requestKey: action.requestKey },
     };
     case "wishes": return { wishes: { ...data.wishes, ...action.wishes } };
     case "leaveSelection": return { selection: null, step: "search", ...NO_SEATS };
-    case "startOver": return { selection: null, step: "search", ...NO_SEATS, wishes: EMPTY_WISHES, highlightedIds: [] };
+    case "startOver": return { selection: null, step: "search", ...NO_SEATS, whatsapp: null, wishes: EMPTY_WISHES, highlightedIds: [] };
   }
 }

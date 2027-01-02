@@ -173,6 +173,7 @@ function hearKind(text: string, movie: Movie | null, cities: number, places: num
 }
 
 const SECRET = /\b(password|passcode|otp|cvv|upi|pin number|upi pin|card number|credit card|debit card|bank account)\b|பாஸ்வேர்ட்|ஓடிபி|கார்டு நம்பர்/;
+export const mentionsSecret = (message: string): boolean => SECRET.test(simplify(message));
 const CANCEL = /\b(cancel|cancell?ation|raddhu)\b|கேன்சல்|ரத்து/;
 
 export function hear(message: string, { cities, places, movies }: Catalogue, now: Date): Heard {
@@ -232,8 +233,9 @@ const OTHER = /^(other|others|transgender|மற்றவர்)$/;
 const SEPARATOR = /^(and|apram|appuram|aprom|also|next|மற்றும்|அப்புறம்)$/;
 const NOT_A_NAME = new Set((
   "name names is are my his her their en peru per perla age aged vayasu vayathu years year old gender passenger passengers number the a he she i am im "
+  + "whatsapp mobile phone digits "
   + "avanga avan ava avaru enna oda ku iruku first second one two three it its yes ok okay seri "
-  + "பெயர் பேர் பேரு வயசு வயது என் என்னோட"
+  + "வாட்ஸ்அப் நம்பர் எண் பெயர் பேர் பேரு வயசு வயது என் என்னோட"
 ).split(" "));
 
 const nobody = (): PassengerDraft => ({ name: "", age: "", gender: "" });

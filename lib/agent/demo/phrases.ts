@@ -14,6 +14,11 @@ export const ASK = {
   city: { en: "Which city do you want to watch in?", tanglish: "Endha oor la padam paakanum?", ta: "எந்த ஊரில் படம் பார்க்க வேண்டும்?" },
   count: { en: "How many tickets, 1 to 6?", tanglish: "Ethana ticket venum, 1 to 6?", ta: "எத்தனை டிக்கெட் வேண்டும், 1 முதல் 6?" },
   pickup: { en: "Where should the bike pick you up?", tanglish: "Bike enga varanum?", ta: "பைக் எங்கே வர வேண்டும்?" },
+  whatsapp: {
+    en: "Which WhatsApp number should get the PDF ticket? Say all 10 digits, or type it.",
+    tanglish: "PDF ticket endha WhatsApp number ku anuppanum? 10 digits um sollunga, illa type pannunga.",
+    ta: "PDF டிக்கெட்டை எந்த வாட்ஸ்அப் எண்ணுக்கு அனுப்ப வேண்டும்? 10 இலக்கங்களையும் சொல்லுங்கள் அல்லது டைப் செய்யுங்கள்.",
+  },
   drop: { en: "Where do you want to go?", tanglish: "Enga poganum?", ta: "எங்கே போக வேண்டும்?" },
 } satisfies Record<string, Phrase>;
 

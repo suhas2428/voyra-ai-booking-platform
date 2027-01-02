@@ -42,6 +42,11 @@ export async function fillPassengers(page: Page, seatNos: string[]): Promise<voi
   }
 }
 
+export async function giveWhatsapp(page: Page, typed = "98765 43210"): Promise<void> {
+  await page.getByLabel("WhatsApp number").fill(typed);
+  await page.getByRole("button", { name: "Continue to review" }).click();
+}
+
 export async function payWithDemoMoney(page: Page): Promise<string> {
   await page.getByRole("button", { name: "Go to demo payment" }).click();
   await page.getByRole("button", { name: /^Pay ₹/ }).click();

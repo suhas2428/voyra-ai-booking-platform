@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { TicketDelivery } from "@/components/bookings/ticket-delivery";
 import { CancelBooking } from "@/components/bookings/cancel-booking";
 import { PrintedTicket } from "@/components/ticket/printed-ticket";
 import { QrCode } from "@/components/ticket/qr-code";
@@ -12,13 +13,18 @@ import { formatInr } from "@/lib/domain/money";
 import { getMyBooking } from "@/lib/services/bookings";
 import { toResult } from "@/lib/services/errors";
 import { getCurrentUser } from "@/lib/services/session";
+import { getTicketDelivery } from "@/lib/services/ticket-delivery";
 
 export const metadata: Metadata = { title: "Your ticket" };
 
 export default async function TicketPage({ params, searchParams }: PageProps<"/bookings/[code]">) {
   const [{ code }, query] = await Promise.all([params, searchParams]);
   if (!(await getCurrentUser())) redirect(`/login?next=/bookings/${encodeURIComponent(code)}`);
-  const result = await toResult(async () => getMyBooking(await userDb(), code));
+  const result = await toResult(async () => {
+    const db = await userDb();
+    const booking = await getMyBooking(db, code);
+    return { booking, delivery: await getTicketDelivery(db, booking) };
+  });
   if (!result.ok) {
     return (
       <PageShell>
@@ -27,7 +33,7 @@ export default async function TicketPage({ params, searchParams }: PageProps<"/b
       </PageShell>
     );
   }
-  const booking = result.data;
+  const { booking, delivery } = result.data;
   const { summary } = booking;
   const isNew = query.new === "1";
   const isCancelled = booking.status === "cancelled";
@@ -48,6 +54,7 @@ export default async function TicketPage({ params, searchParams }: PageProps<"/b
             </div>
           } />
       </div>
+      <TicketDelivery key={booking.status} code={booking.code} initial={delivery} isCancelled={isCancelled} />
       {booking.isUpcoming && <CancelBooking code={booking.code} />}
       <div className="mt-8"><LinkButton href="/bookings" variant="quiet">All my bookings</LinkButton></div>
     </PageShell>

@@ -10,6 +10,9 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // PDFKit and the ticket fonts are read from disk, so Vercel must ship them with the server code.
+  serverExternalPackages: ["pdfkit"],
+  outputFileTracingIncludes: { "/*": ["./assets/ticket-fonts/*.ttf"] },
   agentRules: false,
   experimental: { agentUpgrade: false },
   headers: async () => [{ source: "/:path*", headers: securityHeaders }],

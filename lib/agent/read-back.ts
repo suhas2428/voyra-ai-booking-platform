@@ -1,4 +1,5 @@
 import { formatInr } from "@/lib/domain/money";
+import { formatPhone } from "@/lib/domain/phone";
 import { seatsLabel } from "@/lib/domain/seats";
 import { formatDay, formatTime } from "@/lib/domain/time";
 import type { BookingSummary } from "@/lib/domain/types";
@@ -37,10 +38,14 @@ function details(summary: BookingSummary): Phrase {
 
 export function bookingReadBack(summary: BookingSummary): Phrase {
   const facts = details(summary);
+  const phone = summary.whatsapp ? formatPhone(summary.whatsapp) : null;
+  const send: Phrase = phone ? {
+    en: ` PDF ticket to WhatsApp ${phone}.`, tanglish: ` PDF ticket WhatsApp ${phone} ku.`, ta: ` PDF டிக்கெட் வாட்ஸ்அப் ${phone} எண்ணுக்கு.`,
+  } : { en: "", tanglish: "", ta: "" };
   return {
-    en: `Please check. ${facts.en}. Shall I book it?`,
-    tanglish: `Check pannunga. ${facts.tanglish}. Book pannatuma?`,
-    ta: `சரிபாருங்கள். ${facts.ta}. புக் செய்யட்டுமா?`,
+    en: `Please check. ${facts.en}.${send.en} Shall I book it?`,
+    tanglish: `Check pannunga. ${facts.tanglish}.${send.tanglish} Book pannatuma?`,
+    ta: `சரிபாருங்கள். ${facts.ta}.${send.ta} புக் செய்யட்டுமா?`,
   };
 }
 

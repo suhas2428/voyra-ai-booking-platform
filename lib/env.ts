@@ -4,6 +4,8 @@ import { siteUrl, supabaseEnv } from "./supabase-env";
 
 const DEFAULT_GEMINI_MODEL = "gemini-3.7-flash";
 
+const DEFAULT_WHATSAPP_VERSION = "v26.0";
+
 const envSchema = z.object({
   SUPABASE_URL: z.url(),
   SUPABASE_PUBLISHABLE_KEY: z.string().min(20),
@@ -14,6 +16,14 @@ const envSchema = z.object({
   GEMINI_MODEL: z.string().trim().optional().transform((model) => model || DEFAULT_GEMINI_MODEL),
   // Only the automated tests set this, to talk to a pretend Gemini.
   GEMINI_BASE_URL: z.url().optional(),
+  // All three are needed for automatic sending. Without them, travellers send the ticket with one tap.
+  WHATSAPP_ACCESS_TOKEN: z.string().trim().optional(),
+  WHATSAPP_PHONE_NUMBER_ID: z.string().trim().optional(),
+  WHATSAPP_TEMPLATE: z.string().trim().optional(),
+  WHATSAPP_TEMPLATE_LANGUAGE: z.string().trim().optional().transform((code) => code || "en"),
+  WHATSAPP_API_VERSION: z.string().trim().optional().transform((version) => version || DEFAULT_WHATSAPP_VERSION),
+  // Only the automated tests set this, to talk to a pretend WhatsApp.
+  WHATSAPP_BASE_URL: z.url().default("https://graph.facebook.com"),
 });
 
 type Env = z.infer<typeof envSchema>;
@@ -35,4 +45,16 @@ export function serverEnv(): Env {
 export function geminiSettings(): { apiKey: string; model: string; baseUrl?: string | undefined } | null {
   const { GEMINI_API_KEY, GEMINI_MODEL, GEMINI_BASE_URL } = serverEnv();
   return GEMINI_API_KEY ? { apiKey: GEMINI_API_KEY, model: GEMINI_MODEL, baseUrl: GEMINI_BASE_URL } : null;
+}
+
+export interface WhatsAppSettings {
+  baseUrl: string; version: string; token: string; phoneNumberId: string; template: string; templateLanguage: string;
+}
+
+/** Null means that VOYRA cannot send WhatsApp messages by itself. */
+export function whatsAppSettings(): WhatsAppSettings | null {
+  const env = serverEnv();
+  const { WHATSAPP_ACCESS_TOKEN: token, WHATSAPP_PHONE_NUMBER_ID: phoneNumberId, WHATSAPP_TEMPLATE: template } = env;
+  if (!token || !phoneNumberId || !template) return null;
+  return { token, phoneNumberId, template, templateLanguage: env.WHATSAPP_TEMPLATE_LANGUAGE, version: env.WHATSAPP_API_VERSION, baseUrl: env.WHATSAPP_BASE_URL };
 }

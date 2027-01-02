@@ -48,7 +48,10 @@ describe("live mode", () => {
       call("fillPassengerDetails", { passengers: [{ name: "Priya", age: 24, gender: "female" }, { name: "Arun", age: 26, gender: "male" }] }),
       call("prepareBooking"),
     ]);
-    const readBack = await say("first one, Priya 24 female and Arun 26 male");
+    const readBack = await say("first one, Priya 24 female and Arun 26 male, whatsapp 98765 43210");
+    expect(client.booking.whatsapp).toBe("+919876543210");
+    expect(JSON.stringify(gemini.seen)).toContain("[phone number]");
+    expect(JSON.stringify(gemini.seen)).not.toMatch(/98765/);
     expect(readBack).toMatch(/Shall I book it\?$/);
     const { token } = conversation.getState().pending!;
     expect(JSON.stringify(gemini.seen)).not.toContain(token);

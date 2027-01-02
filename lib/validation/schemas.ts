@@ -2,6 +2,7 @@ import { z } from "zod";
 import { MAX_SEATS_PER_BOOKING } from "@/lib/domain/pricing";
 import { RIDE_PROVIDERS } from "@/lib/domain/rides";
 import { isInBookingWindow, isIsoDate, parseIstLocal } from "@/lib/domain/time";
+import { normalisePhone } from "@/lib/domain/phone";
 import { AppError } from "@/lib/services/errors";
 
 /** One set of rules for every input, used by the website and later by the voice agent. */
@@ -50,13 +51,22 @@ export const passengerSchema = z.object({
   gender: z.enum(["female", "male", "other"], "Choose one."),
 });
 
+/** Accepts the ways people type a number and returns "+919876543210". */
+export const whatsappSchema = z.string().trim().min(1, "Enter your WhatsApp number.").max(25, "Enter a valid WhatsApp number.")
+  .transform((typed, ctx) => {
+    const phone = normalisePhone(typed);
+    if (phone) return phone;
+    ctx.addIssue({ code: "custom", message: "Enter a 10-digit mobile number, or start with + and the country code." });
+    return z.NEVER;
+  });
+
 export const prepareBookingSchema = z.discriminatedUnion("kind", [
   z.object({
-    kind: z.literal("bus"), holdId: z.uuid(), boardingId: slug, droppingId: slug,
+    kind: z.literal("bus"), whatsapp: whatsappSchema, holdId: z.uuid(), boardingId: slug, droppingId: slug,
     passengers: z.array(passengerSchema.extend({ seatNo })).min(1).max(MAX_SEATS_PER_BOOKING),
   }),
-  z.object({ kind: z.literal("movie"), holdId: z.uuid() }),
-  z.object({ kind: z.literal("ride"), ...rideSearchShape, providerId: z.enum(RIDE_PROVIDERS) })
+  z.object({ kind: z.literal("movie"), whatsapp: whatsappSchema, holdId: z.uuid() }),
+  z.object({ kind: z.literal("ride"), whatsapp: whatsappSchema, ...rideSearchShape, providerId: z.enum(RIDE_PROVIDERS) })
     .refine((s) => s.pickup !== s.drop, differentPlaces),
 ]);
 

@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
-import { fillPassengers, freeSeats, inDays, openBus, payWithDemoMoney, pickSeats, signUp } from "./helpers";
+import { fillPassengers, freeSeats, giveWhatsapp, inDays, openBus, payWithDemoMoney, pickSeats, signUp } from "./helpers";
 
-test("bus: a guest searches, holds seats, signs up at checkout, pays, then cancels", async ({ page }) => {
+test("bus: a guest searches, holds seats, signs up at checkout, pays, then cancels", async ({ page, browser }) => {
   await page.goto("/");
   await page.getByLabel("To", { exact: true }).selectOption("madurai");
   await page.getByLabel("Date").fill(inDays(3));
@@ -28,12 +28,31 @@ test("bus: a guest searches, holds seats, signs up at checkout, pays, then cance
   await expect(page).toHaveURL(/\/login\?next=/);
   await page.getByRole("link", { name: "Create an account" }).click();
   await signUp(page, "Meena Raj");
+  await expect(page.getByRole("timer")).toBeVisible();
+  await giveWhatsapp(page, "98765");
+  await expect(page.getByText("Enter a 10-digit mobile number")).toBeVisible();
+  await giveWhatsapp(page);
   await expect(page.getByRole("heading", { name: "Check your ticket" })).toBeVisible();
   await expect(page.getByText("Meena Raj, 24, female")).toBeVisible();
   await expect(page.getByText("Arun Prakash")).toBeVisible();
 
+  await expect(page.getByText("+91 98765 43210")).toBeVisible();
+  await page.getByRole("button", { name: "Change number" }).click();
+  await giveWhatsapp(page, "+91 91234 56780");
+  await expect(page.getByText("+91 91234 56780")).toBeVisible();
+
   const code = await payWithDemoMoney(page);
   await expect(page.getByRole("img", { name: `QR code for booking ${code}` })).toBeVisible();
+
+  // Without Meta's keys, the ticket goes to WhatsApp with one tap, as a link that opens without a login.
+  const chat = new URL((await page.getByRole("link", { name: "Send on WhatsApp" }).getAttribute("href"))!);
+  expect(chat.origin + chat.pathname).toBe("https://wa.me/919123456780");
+  const pdfLink = chat.searchParams.get("text")!.match(/PDF ticket: (\S+)/)![1]!;
+  const guest = await (await browser.newContext()).request.get(pdfLink);
+  expect(guest.headers()["content-type"]).toBe("application/pdf");
+  expect((await (await browser.newContext()).request.get(pdfLink.split("?")[0]!)).status()).toBe(404);
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "Download PDF" }).click()]);
+  expect(download.suggestedFilename()).toBe(`VOYRA-ticket-${code}.pdf`);
 
   await page.getByRole("link", { name: "All my bookings" }).click();
   await page.getByRole("link", { name: new RegExp(code) }).click();
@@ -43,6 +62,7 @@ test("bus: a guest searches, holds seats, signs up at checkout, pays, then cance
   await page.getByRole("button", { name: "Cancel booking" }).click();
   await page.getByRole("button", { name: "Yes, cancel it" }).click();
   await expect(page.getByRole("heading", { name: "Cancelled ticket" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Send on WhatsApp" })).toHaveCount(0);
   await page.goto("/bookings");
   await expect(page.getByRole("heading", { name: "Past and cancelled" })).toBeVisible();
 });
@@ -61,6 +81,7 @@ test("movie: from the city to the ticket", async ({ page }) => {
 
   const seats = await pickSeats(page, 3);
   await page.getByRole("button", { name: "Hold 3 seats" }).click();
+  await giveWhatsapp(page);
   await expect(page.getByRole("heading", { name: "Malligai Express" })).toBeVisible();
   for (const seat of seats) await expect(page.getByText(seat, { exact: true })).toBeVisible();
   await payWithDemoMoney(page);
@@ -80,6 +101,7 @@ test("bike: compares four apps and books a demo ride", async ({ page }) => {
   await expect(page.getByText("Estimated fare", { exact: true })).toHaveCount(4);
   await expect(page.getByText("Best overall")).toHaveCount(1);
   await page.getByRole("button", { name: "Book demo ride at Rapido rates" }).click();
+  await giveWhatsapp(page);
   await expect(page.getByRole("heading", { name: "Check your ticket" })).toBeVisible();
   await expect(page.getByText("Estimated fare", { exact: true })).toBeVisible();
   await payWithDemoMoney(page);
@@ -120,6 +142,7 @@ test("a double click on pay makes one booking", async ({ page }) => {
   await signUp(page, "Double Click");
   await page.getByRole("button", { name: "Compare bikes" }).click();
   await page.getByRole("button", { name: /Book demo ride/ }).first().click();
+  await giveWhatsapp(page);
   await page.getByRole("button", { name: "Go to demo payment" }).click();
   await page.getByRole("button", { name: /^Pay ₹/ }).dblclick();
   await expect(page.getByRole("heading", { name: "You are booked" })).toBeVisible();

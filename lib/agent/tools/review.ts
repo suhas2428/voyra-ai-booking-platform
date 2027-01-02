@@ -33,6 +33,9 @@ function toFacts(summary: BookingSummary) {
   };
 }
 
+/** The app listens for the number itself, so no tool takes one. */
+export const NEED_WHATSAPP = "Ask which WhatsApp number should get the PDF ticket.";
+
 async function review(turn: TurnContext) {
   const { booking } = turn;
   if (booking.selection?.kind === "bus" && booking.hold) {
@@ -42,6 +45,7 @@ async function review(turn: TurnContext) {
     }
   }
   const isHoldCurrent = booking.selection?.kind === "ride" || booking.hold?.seatNos.join() === booking.seatNos.join();
+  if (booking.selection && isHoldCurrent && !booking.whatsapp) throw new AppError("INVALID_INPUT", NEED_WHATSAPP);
   const request = isHoldCurrent ? buildCheckoutRequest(booking) : null;
   if (!request) throw new AppError("INVALID_INPUT", "Choose and hold seats first, or choose a ride app.");
 

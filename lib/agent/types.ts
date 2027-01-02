@@ -36,6 +36,7 @@ const bookingSchema = z.object({
   droppingId: nullableId,
   hold: z.object({ holdId: z.uuid(), seatNos, endsAtMs: z.number() }).nullable(),
   passengers: z.record(z.string().max(4), passenger),
+  whatsapp: z.string().max(16).nullable(),
   wishes: z.object({
     kind: z.enum(["bus", "movie", "ride"]).nullable(),
     from: nullableId, to: nullableId, date: day.nullable(), slot: slot.nullable(),

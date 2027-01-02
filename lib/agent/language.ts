@@ -1,3 +1,5 @@
+import { speakPhone } from "@/lib/domain/phone";
+
 /** How the traveller writes: English, Tamil script, or Tamil in English letters. */
 export type Style = "en" | "tanglish" | "ta";
 export type SpeechLanguage = "ta-IN" | "en-IN";
@@ -38,6 +40,8 @@ export function detectStyle(message: string, earlier: readonly string[] = []): S
 export function toSpeech(text: string, language: SpeechLanguage): string {
   const isTamil = language === "ta-IN";
   return text
+    // Phone numbers are read one digit at a time.
+    .replace(/\+\d{1,3}[\d ]{8,}\d/g, (phone) => speakPhone(phone.replaceAll(" ", "")))
     .replace(/₹\s?(\d[\d,]*\d|\d)/g, (_, amount: string) => `${amount.replaceAll(",", "")} ${isTamil ? "ரூபாய்" : "rupees"}`)
     .replace(/(\d{1,2}:\d{2})\s?(am|pm)/gi, (_, time: string, half: string) => {
       if (!isTamil) return `${time} ${half.toUpperCase()}`;

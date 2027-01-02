@@ -119,6 +119,8 @@ export interface BookingSummary {
   feeInr: number;
   totalInr: number;
   isFareEstimated: boolean;
+  /** Where the PDF ticket goes, for example "+919876543210". Missing on tickets booked before this existed. */
+  whatsapp?: string | undefined;
   /** Ids needed to draw posters or open the provider's site. */
   movieId?: string | undefined;
   providerId?: RideProviderId | undefined;
@@ -147,6 +149,19 @@ export interface Booking {
   /** True while it can still be cancelled. */
   isUpcoming: boolean;
   summary: BookingSummary;
+}
+
+/**
+ * How the PDF ticket reaches the traveller's WhatsApp.
+ * "manual" means VOYRA cannot send by itself, so the traveller taps send.
+ */
+export interface TicketDelivery {
+  status: "manual" | "sending" | "sent" | "failed";
+  phone: string | null;
+  /** Opens WhatsApp with the message and the PDF link already typed. */
+  chatUrl: string;
+  message: string | null;
+  canRetry: boolean;
 }
 
 export interface BusSearch { from: string; to: string; date: IsoDate }

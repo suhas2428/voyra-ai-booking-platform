@@ -54,6 +54,8 @@ export async function prepareBooking(input: PrepareBookingInput, customer: Custo
       : await summariseMovie(hold, customer.holderId, customer.name);
   }
 
+  summary = { ...summary, whatsapp: request.whatsapp };
+
   const expiresAt = new Date(expiresAtMs).toISOString();
   const token = await createIntent({
     user_id: customer.userId, action: "book", kind: request.kind, hold_id: holdId,
@@ -118,6 +120,9 @@ export async function confirmCancellation(token: string, userId: string): Promis
 
 // ------------------------------------------------------------------ reading
 
+/** A ticket link stops working this long after the trip or the show. */
+const LINK_LIFETIME_MS = 24 * 60 * 60_000;
+
 const BOOKING_COLUMNS = "code, kind, status, starts_at, refund_inr, created_at, summary" as const;
 type BookingRow = Pick<
   Database["public"]["Tables"]["bookings"]["Row"],
@@ -150,4 +155,16 @@ export async function getMyBooking(db: Db, code: string): Promise<Booking> {
   if (error) throw fromDatabase(error);
   if (!data) throw new AppError("NOT_FOUND");
   return toBooking(data);
+}
+
+/** Skips row level security. Call it only after checking that the caller may see this booking. */
+export async function getBookingByCode(code: string): Promise<Booking> {
+  return getMyBooking(adminDb(), code);
+}
+
+/** For the signed link in the WhatsApp message. The caller has already checked the signature. */
+export async function getSharedBooking(code: string): Promise<Booking> {
+  const booking = await getBookingByCode(code);
+  if (Date.parse(booking.summary.endsAt) + LINK_LIFETIME_MS < Date.now()) throw new AppError("NOT_FOUND");
+  return booking;
 }

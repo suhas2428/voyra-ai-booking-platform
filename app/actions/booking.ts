@@ -1,13 +1,16 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import type { PreparedBooking, PreparedCancellation, SeatHold } from "@/lib/domain/types";
+import { after } from "next/server";
+import { userDb } from "@/lib/db/clients";
+import type { PreparedBooking, PreparedCancellation, SeatHold, TicketDelivery } from "@/lib/domain/types";
 import {
-  confirmBooking, confirmCancellation, prepareBooking, prepareCancellation,
+  confirmBooking, confirmCancellation, getMyBooking, prepareBooking, prepareCancellation,
 } from "@/lib/services/bookings";
 import { toResult, type Result } from "@/lib/services/errors";
 import { holdSeats, releaseHold } from "@/lib/services/holds";
 import { ensureHolderId, readHolderId, requireCustomer } from "@/lib/services/session";
+import { deliverTicket, getTicketDelivery } from "@/lib/services/ticket-delivery";
 import type { HoldSeatsInput, PrepareBookingInput } from "@/lib/validation/schemas";
 
 // Server actions are public endpoints. Each one works out who is calling from
@@ -30,7 +33,31 @@ export async function prepareBookingAction(input: PrepareBookingInput): Promise<
 }
 
 export async function confirmBookingAction(token: string): Promise<Result<{ code: string }>> {
-  return toResult(async () => confirmBooking(token, (await requireCustomer()).userId));
+  return toResult(async () => {
+    const { userId } = await requireCustomer();
+    const booked = await confirmBooking(token, userId);
+    // The traveller sees the ticket at once. The PDF is made and sent after the answer.
+    after(() => toResult(() => deliverTicket(booked.code, userId)));
+    return booked;
+  });
+}
+
+/** Lets the ticket page follow a ticket that is on its way. */
+export async function ticketDeliveryAction(code: string): Promise<Result<TicketDelivery>> {
+  return toResult(async () => {
+    const db = await userDb();
+    return getTicketDelivery(db, await getMyBooking(db, code));
+  });
+}
+
+export async function resendTicketAction(code: string): Promise<Result<TicketDelivery>> {
+  return toResult(async () => {
+    const { userId } = await requireCustomer();
+    const db = await userDb();
+    const booking = await getMyBooking(db, code);
+    await deliverTicket(booking.code, userId);
+    return getTicketDelivery(db, booking);
+  });
 }
 
 export async function prepareCancellationAction(code: string): Promise<Result<PreparedCancellation>> {

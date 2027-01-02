@@ -50,7 +50,8 @@ test("1. books two sleepers in Tanglish as a guest, with the login on screen", a
     const box = seat.getBoundingClientRect();
     return seat.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
   })).toBe(true);
-  await say(page, "Priya 24 female, Arun 26 male");
+  expect(await say(page, "Priya 24 female, Arun 26 male")).toMatch(/WhatsApp number/);
+  await say(page, "98765 43210");
   await expect(page).toHaveURL(/\/login\?next=\/checkout/);
 
   await page.getByRole("link", { name: "Create an account" }).click();
@@ -74,6 +75,7 @@ test("2. books three cinema seats in the middle", async ({ page }) => {
   await expect(page.getByText("Voyra suggests").first()).toBeVisible();
   await say(page, "mudhal option");
   await expect(page.locator('[data-seat][aria-pressed="true"]:visible')).toHaveCount(3);
+  await say(page, "98765 43210");
   await expect(page.getByRole("heading", { name: "Check your ticket" })).toBeVisible();
   await confirmButton(page).click();
   await expect(page.getByRole("heading", { name: "You are booked" })).toBeVisible();
@@ -86,6 +88,7 @@ test("3 and 6. recommends a bike app, books it, then cancels the latest booking"
   expect(advice).toMatch(/best.*estimate/i);
   await expect(page.getByText("Voyra suggests")).toHaveCount(1);
   await say(page, "seri");
+  await say(page, "98765 43210");
   await expect(page.getByRole("heading", { name: "Check your ticket" })).toBeVisible();
   await say(page, "aama");
   await expect(page.getByRole("heading", { name: "You are booked" })).toBeVisible();
@@ -111,7 +114,7 @@ test("4 and 5. changes the date after choosing seats, then says no", async ({ pa
   await say(page, "first one");
   await expect(page.locator('[data-seat][aria-pressed="true"]:visible')).toHaveCount(1);
   expect(page.url()).not.toBe(before);
-  expect(await say(page, "Meena 30 female")).toMatch(/Shall I book it\?$/);
+  expect(await say(page, "Meena 30 female 98765 43210")).toMatch(/Shall I book it\?$/);
   await expect(page.getByRole("heading", { name: "Check your ticket" })).toBeVisible();
 
   expect(await say(page, "no")).toMatch(/nothing is booked/i);
@@ -125,6 +128,7 @@ test("the summary read out by Voyra can also be paid for by hand", async ({ page
   await openVoyra(page);
   await say(page, "bike from T Nagar to Guindy");
   await say(page, "ok");
+  await say(page, "98765 43210");
   await page.getByRole("button", { name: "Go to demo payment" }).click();
   await page.getByRole("button", { name: /^Pay ₹/ }).click();
   await expect(page.getByRole("heading", { name: "You are booked" })).toBeVisible();

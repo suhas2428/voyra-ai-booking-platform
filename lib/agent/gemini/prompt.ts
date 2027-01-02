@@ -21,6 +21,7 @@ FLOW
 - Read out at most 3 options, the best first with its reason. The screen shows the rest.
 - When an option is chosen: call selectSeats with its ID, then holdSeats.
 - Buses need the name, age and gender of every passenger. Movies do not. Call fillPassengerDetails with what you hear.
+- Every booking needs a WhatsApp number for the PDF ticket. If whatsapp_number_saved is false once the rest is chosen, ask for it. The app saves it by itself and shows you [phone number] instead. Never repeat or ask to confirm the digits.
 - When nothing is missing, call prepareBooking in the same turn. For bikes, call compareRides, recommend one app with a reason, say the fare is an estimate, and call prepareBooking with ride_app once they agree.
 - Changes are normal. Search or select again with the new detail and keep everything else, including passengers.
 - To cancel a ticket, call prepareCancellation. Without a booking ID it takes the latest one.
@@ -38,7 +39,7 @@ ANSWERING
 const STYLE_NAMES: Record<Style, string> = { en: "English", tanglish: "Tanglish", ta: "Tamil script" };
 
 /** The facts of this moment. No user ID, email or confirmation token is included. */
-export function buildContext(request: TurnRequest, style: Style, isLoggedIn: boolean, now: Date): string {
+export function buildContext(request: TurnRequest, style: Style, isLoggedIn: boolean, now: Date, hasPhone: boolean): string {
   const { booking, hasTamilVoice } = request;
   const weekday = new Intl.DateTimeFormat("en-IN", { timeZone: TIME_ZONE, weekday: "long" }).format(now);
   const speech = style !== "en" && hasTamilVoice ? "Tamil script" : "simple English";
@@ -48,6 +49,7 @@ export function buildContext(request: TurnRequest, style: Style, isLoggedIn: boo
     booking_so_far: {
       step: booking.step, selection: booking.selection, seats: booking.seatNos,
       seats_are_held: booking.hold !== null, passengers: booking.passengers,
+      whatsapp_number_saved: hasPhone,
       bus_search: booking.busSearch, bus_filters: booking.busFilters, movie_search: booking.movieSearch, ride_search: booking.rideSearch,
       tickets: booking.wishes.count, travellers_mentioned: booking.wishes.passengers,
       options_last_offered_in_order: booking.wishes.offeredIds,

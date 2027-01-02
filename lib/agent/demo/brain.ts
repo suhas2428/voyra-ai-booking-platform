@@ -12,6 +12,7 @@ import type { Phrase } from "../language";
 import { findMentions, simplify } from "../names";
 import { NOT_BOOKED } from "../read-back";
 import type { ToolRunner } from "../tools";
+import { NEED_WHATSAPP } from "../tools/review";
 import { missingDetails } from "../tools/seats";
 import { hear, hearPassengers, isNearTime, mergePassengers, slotOfTime, type Heard } from "./hear";
 import * as phrases from "./phrases";
@@ -22,15 +23,15 @@ import { ASK, join } from "./phrases";
  * shown without an API key. It uses the same tools as Gemini, so searches,
  * seats, prices and the confirmation step are all real.
  */
-interface Talk { turn: TurnContext; tools: ToolRunner; heard: Heard; message: string; today: IsoDate }
+interface Talk { turn: TurnContext; tools: ToolRunner; heard: Heard; message: string; today: IsoDate; hasNewPhone: boolean }
 
 const wishesOf = (talk: Talk): Wishes => talk.turn.booking.wishes;
 const wish = (talk: Talk, wishes: Partial<Wishes>) => talk.turn.emit({ type: "wishes", wishes });
 const problem = (result: Result<unknown>): Phrase => phrases.plain(result.ok ? "" : result.error.message);
 
-export async function answerInDemoMode(message: string, turn: TurnContext, tools: ToolRunner): Promise<Phrase> {
+export async function answerInDemoMode(message: string, turn: TurnContext, tools: ToolRunner, hasNewPhone = false): Promise<Phrase> {
   const [cities, places, movies] = await Promise.all([listCities(), listPlaces(), listMovies()]);
-  const talk: Talk = { turn, tools, message, heard: hear(message, { cities, places, movies }, turn.now), today: istDateOf(turn.now) };
+  const talk: Talk = { turn, tools, message, hasNewPhone, heard: hear(message, { cities, places, movies }, turn.now), today: istDateOf(turn.now) };
   const { heard } = talk;
 
   if (heard.mentionsSecret) return phrases.SAFE_SECRET;
@@ -273,8 +274,10 @@ async function finishBus(talk: Talk): Promise<Phrase> {
 }
 
 async function review({ tools }: Talk, input: { ride_app?: "rapido" | "uber" | "ola" | "namma-yatri" } = {}): Promise<Phrase> {
+  const result = await tools.call("prepareBooking", input);
+  if (!result.ok && result.error.message === NEED_WHATSAPP) return ASK.whatsapp;
   // On success the app replaces this with the full read-back.
-  return problem(await tools.call("prepareBooking", input));
+  return problem(result);
 }
 
 /* --------------------------------------------------------------- movies */
@@ -333,6 +336,8 @@ async function ride(talk: Talk, needsNewSearch: boolean): Promise<Phrase> {
       isCheapest: best.badges.includes("cheapest"), isFastest: best.badges.includes("fastest"),
     });
   }
+  // The ride was chosen before, and this message brought the number that was missing.
+  if (turn.booking.selection?.kind === "ride" && talk.hasNewPhone) return review(talk);
   const order = choiceByOrder(offeredIds, heard);
   const app = heard.rideApp ?? (["rapido", "uber", "ola", "namma-yatri"] as const).find((id) => id === order);
   if (app) return review(talk, { ride_app: app });

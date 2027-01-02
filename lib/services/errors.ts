@@ -8,6 +8,7 @@ export const ERROR_MESSAGES = {
   TOKEN_INVALID: "This confirmation is no longer valid. Review the booking again.",
   DEPARTED: "This one has already started, so it cannot be booked or cancelled.",
   ALREADY_CANCELLED: "This booking is already cancelled.",
+  TOO_MANY_MESSAGES: "Too many tickets were sent today. Send this one with the button instead.",
   LOGIN_REQUIRED: "Log in to continue. Your booking is kept.",
   UNAVAILABLE: "We cannot reach the booking system. Check your connection and try again.",
   UNKNOWN: "Something went wrong on our side. Try again in a moment.",
