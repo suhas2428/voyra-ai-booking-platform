@@ -3,6 +3,8 @@ import { z } from "zod";
 import { siteUrl, supabaseEnv } from "./supabase-env";
 
 const DEFAULT_GEMINI_MODEL = "gemini-3.8-flash";
+/** Answers when the main model is busy. Free, quick, and with its own limits. */
+const DEFAULT_GEMINI_BACKUP_MODEL = "gemini-3.5-flash-lite";
 /** Google suggests the Lite voice for conversations, because it starts sooner. */
 const DEFAULT_GEMINI_VOICE_MODEL = "gemini-3.8-flash-lite-tts";
 
@@ -16,6 +18,7 @@ const envSchema = z.object({
   // Without a key, Voyra runs in Demo Mode.
   GEMINI_API_KEY: z.string().trim().optional(),
   GEMINI_MODEL: z.string().trim().optional().transform((model) => model || DEFAULT_GEMINI_MODEL),
+  GEMINI_BACKUP_MODEL: z.string().trim().optional().transform((model) => model || DEFAULT_GEMINI_BACKUP_MODEL),
   GEMINI_VOICE_MODEL: z.string().trim().optional().transform((model) => model || DEFAULT_GEMINI_VOICE_MODEL),
   // Only the automated tests set this, to talk to a pretend Gemini.
   GEMINI_BASE_URL: z.url().optional(),
@@ -45,9 +48,9 @@ export function serverEnv(): Env {
 }
 
 /** Null means Demo Mode. */
-export function geminiSettings(): { apiKey: string; model: string; baseUrl?: string | undefined } | null {
-  const { GEMINI_API_KEY, GEMINI_MODEL, GEMINI_BASE_URL } = serverEnv();
-  return GEMINI_API_KEY ? { apiKey: GEMINI_API_KEY, model: GEMINI_MODEL, baseUrl: GEMINI_BASE_URL } : null;
+export function geminiSettings(): { apiKey: string; model: string; backupModel?: string | undefined; baseUrl?: string | undefined } | null {
+  const { GEMINI_API_KEY, GEMINI_MODEL, GEMINI_BACKUP_MODEL, GEMINI_BASE_URL } = serverEnv();
+  return GEMINI_API_KEY ? { apiKey: GEMINI_API_KEY, model: GEMINI_MODEL, backupModel: GEMINI_BACKUP_MODEL, baseUrl: GEMINI_BASE_URL } : null;
 }
 
 /** The natural voice uses the same free key. Null means that the device's own voice speaks. */

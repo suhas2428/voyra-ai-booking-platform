@@ -4,7 +4,7 @@ import type { TurnContext } from "../context";
 import type { Style } from "../language";
 import { TOOLS, type ToolRunner } from "../tools";
 import type { TurnRequest } from "../types";
-import { createGemini, type GeminiSettings, type GeminiTool, type Step } from "./client";
+import { createGemini, GeminiUnavailable, type GeminiSettings, type GeminiTool, type Step } from "./client";
 import { findProblem } from "./guard";
 import { buildContext, SYSTEM_INSTRUCTION } from "./prompt";
 
@@ -17,8 +17,8 @@ export interface WrittenReply { displayText: string; speechText: string }
 
 /** Enough for six tool calls made one at a time, an answer and one correction. */
 const MAX_ROUNDS = 9;
-/** Leaves room inside the 60 seconds a server route may run. */
-const TURN_BUDGET_MS = 30_000;
+/** Longer than this feels broken in a conversation, so the scripted rules answer instead. */
+const TURN_BUDGET_MS = 18_000;
 
 /** The Zod schema that checks a tool's input also describes it to the model. */
 function toGeminiTool(name: string, description: string, input: z.ZodObject): GeminiTool {
@@ -48,7 +48,8 @@ export async function answerWithGemini(
   const startedAt = Date.now();
   let corrections = 0;
 
-  for (let round = 0; round < MAX_ROUNDS && Date.now() - startedAt < TURN_BUDGET_MS; round++) {
+  for (let round = 0; round < MAX_ROUNDS; round++) {
+    if (Date.now() - startedAt > TURN_BUDGET_MS) throw new GeminiUnavailable("offline");
     const answer = await ask(steps, SYSTEM_INSTRUCTION, ALL_TOOLS, tools.isLimitReached() ? [REPLY] : ALL_NAMES);
     // The model's own steps go back unchanged, as the API requires.
     steps.push(...answer);

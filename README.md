@@ -107,6 +107,7 @@ Without a key, Voyra runs in **Demo Mode**: scripted replies that book real demo
    ```text
    GEMINI_API_KEY=your-key
    GEMINI_MODEL=gemini-3.8-flash
+   GEMINI_BACKUP_MODEL=gemini-3.5-flash-lite
    GEMINI_VOICE_MODEL=gemini-3.8-flash-lite-tts
    ```
 
@@ -368,7 +369,7 @@ Anyone can change what their browser sends, so it sends seat numbers only and th
 Booking rules live in one place. Pages and the voice agent both call it, so they cannot disagree. That is how we added Phase 2 without rebuilding the pages.
 
 **9. What happens if Gemini is busy, or the browser has no speech recognition?**
-The server tries once more, then explains politely. The booking stays in the store, so you can finish by hand or switch to Demo Mode. Without speech recognition, the text box uses the same agent.
+The server asks a lighter Gemini model once. If that is busy too, Voyra's own rules answer that sentence and the panel says so, so the booking can still be finished by voice. A busy model is left alone for a minute. Without speech recognition, the text box uses the same agent.
 
 **10. How did you test it?**
 Unit tests cover prices, refunds, yes and no answers, Tamil, Tanglish and the listening cycle. Database tests cover races, expiry, privacy, the six conversations and four conversations in Tamil. A pretend Gemini server tests rate limits and invented prices. Browser tests complete bookings by hand and through Voyra's text box, with a pretend microphone, on desktop and on a 360px phone. The real microphone is checked by hand with the checklist above.
@@ -419,7 +420,7 @@ If you use a Supabase project that was not added through Vercel, add the variabl
 | No buses or films | Run `npm run demo:refresh`, or redeploy if the site is on Vercel |
 | "Could not find the function" in the terminal | Run the four SQL files again, in order, in a new project |
 | The **Demo Mode** label stays after you add a key | Check the name `GEMINI_API_KEY` in `.env.local`, then restart |
-| Voyra says the AI is busy | Your free quota is used up. Wait, choose **Use Demo Mode for now**, or finish by hand |
+| The panel says Google's AI is busy | Google is overloaded or your free quota is used up. Carry on: Voyra's own rules answer until the AI is back |
 | Voyra always fails with a key | Check the key and the model name in AI Studio |
 | The voice sounds robotic, or Tamil is not spoken | Add a Gemini key, or a Tamil voice on the device. If you have a key, look for `[gemini voice]` in the server log: 429 means that the free quota is used up |
 | The microphone does nothing | Use Chrome, `localhost` or `https`, and allow the microphone |

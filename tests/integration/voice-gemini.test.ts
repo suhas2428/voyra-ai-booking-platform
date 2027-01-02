@@ -17,7 +17,9 @@ afterAll(async () => { await gemini.stop(); await deleteUsers(users); });
 async function newClient() {
   const user = await createUser("Kavya R");
   users.push(user);
-  return { user, ...createVoiceClient({ user, gemini: gemini.settings }) };
+  // New names each time, because a model that was busy in one test would be skipped in the next.
+  const models = { model: `main-${users.length}`, backupModel: `lighter-${users.length}` };
+  return { user, models, ...createVoiceClient({ user, gemini: { ...gemini.settings, ...models } }) };
 }
 const call = (name: string, args: Record<string, unknown> = {}): FakeCall[] => [{ name, arguments: args }];
 const search = call("searchBuses", { from: "Madras", to: "madurai", date: TOMORROW, seat_type: "sleeper", tickets: 2 });
@@ -36,7 +38,7 @@ describe("live mode", () => {
     expect(await say("two sleepers to Madurai tomorrow")).toMatch(/^Best is/);
     const [request] = gemini.seen;
     expect(request!.headers["x-goog-api-key"]).toBe("test-key");
-    expect(request!.body).toMatchObject({ model: "gemini-3.8-flash", store: false });
+    expect(request!.body).toMatchObject({ model: "main-1", store: false });
     const prompt = JSON.stringify(request!.body.input);
     expect(prompt).toContain("Asia/Kolkata");
     expect(prompt).not.toContain(user.userId);
@@ -104,25 +106,36 @@ describe("live mode", () => {
 });
 
 describe("when Gemini has a problem", () => {
-  it("retries a rate limit once and carries on", async () => {
-    const { say } = await newClient();
-    gemini.play([{ status: 429 }, reply("Where do you want to go?")]);
+  const BUS = "bus from Chennai to Madurai tomorrow please";
+  const modelsAsked = () => gemini.seen.map((request) => request.body.model);
+
+  it("asks the lighter model once, and then leaves the busy one alone", async () => {
+    const { say, models } = await newClient();
+    gemini.play([{ status: 503 }, reply("Where do you want to go?"), reply("Which day?")]);
     expect(await say("hello there, I need help")).toBe("Where do you want to go?");
+    expect(await say("to the sea")).toBe("Which day?");
+    expect(modelsAsked()).toEqual([models.model, models.backupModel, models.backupModel]);
+  });
+  it("finishes the whole booking by its own rules when both models are busy", async () => {
+    const { user, conversation, say } = await newClient();
+    gemini.play([{ status: 429 }, { status: 503 }, reply("too late")]);
+    expect(await say(BUS)).toMatch(/Shall I take the first one/);
+    expect(conversation.getState()).toMatchObject({ isBusy: true, mode: "demo" });
+    for (const words of ["first one", "one ticket", "Priya 24 female", "98765 43210", "yes"]) await say(words);
+    expect(await getMyBookings(user.db)).toHaveLength(1);
     expect(gemini.seen).toHaveLength(2);
   });
-  it("gives up politely after one retry and keeps the booking", async () => {
-    const { client, conversation, say } = await newClient();
-    gemini.play([search, { status: 429 }, { status: 429 }, reply("too late")]);
-    expect(await say("bus from Chennai to Madurai tomorrow please")).toMatch(/Your booking is safe/);
-    expect(gemini.seen).toHaveLength(3);
-    expect(conversation.getState().isBusy).toBe(true);
+  it("starts the sentence again when the AI stops half way", async () => {
+    const { client, say } = await newClient();
+    gemini.play([search, { status: 429 }, { status: 429 }]);
+    expect(await say(BUS)).toMatch(/Shall I take the first one/);
     expect(client.booking.busSearch).toEqual({ from: "chennai", to: "madurai", date: TOMORROW });
     expect(client.path).toMatch(/^\/bus/);
   });
-  it("does not retry a wrong key", async () => {
+  it("does not try again with a wrong key, but still helps", async () => {
     const { say } = await newClient();
     gemini.play([{ status: 400 }, reply("no")]);
-    expect(await say("hello there, I need help")).toMatch(/Your booking is safe/);
+    expect(await say("I need a bus")).toMatch(/Which city/);
     expect(gemini.seen).toHaveLength(1);
   });
 });
