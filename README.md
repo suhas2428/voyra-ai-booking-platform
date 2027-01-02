@@ -124,6 +124,8 @@ Google retires models often, so if you see errors, check its [list of retired mo
 
 **The free limits are small.** Google's own messages in January 2027 named these: 3 natural answers a minute and 10 a day from the Lite voice model, 15 requests a minute for the Flash-Lite AI model, and 5 a minute and 20 a day for the Flash AI model. They restart at midnight Pacific time. One booking uses about 4 live answers, and there are two voice models, so expect a few bookings a day in the natural voice. **Do not use them up just before your demo.** When they run out, every booking still works.
 
+**How a reply is made.** Gemini decides what to do and calls the booking tools. Each tool result carries a ready sentence written by us (`lib/agent/next-line.ts`), in everyday Tamil, Tanglish or English, which ends with the next question. Gemini can choose that sentence or write its own. If both Gemini models are busy, Voyra's own rules read the conversation again and carry on, and the panel says so.
+
 If you change one of the fixed sentences, a test fails until you record it again: `npm run voice:record -- https://your-site.vercel.app` (needs [ffmpeg](https://ffmpeg.org)).
 
 Without a key, add a Tamil voice yourself: in Windows, under the Narrator voice settings (Microsoft lists [Valluvar](https://support.microsoft.com/en-us/help/22805) for Tamil), and on Android, in the text-to-speech settings. Microsoft Edge may offer more voices than Chrome, so try it too. 

@@ -2,21 +2,23 @@ import type { BookingData } from "@/lib/store/booking-state";
 import { ASK, askPassenger, join, NOTHING_AT_THAT_TIME, offerBuses, offerRide, offerShows, seatsHeld } from "./demo/phrases";
 import type { Phrase } from "./language";
 import type { ToolOutcome, ToolOutput } from "./tools";
-import { MAX_SPOKEN } from "./tools/search";
 import { missingDetails } from "./tools/seats";
 
 /* How Voyra puts tool results into words. Demo Mode says these lines, and Gemini may choose them. */
 
+/** Three options take almost 20 seconds to say in Tamil. The third one is on the screen, and can still be chosen. */
+const MAX_SAID = 2;
+
 export function busOffer(buses: ToolOutput<"searchBuses">["options_best_first"]): Phrase | null {
   const [best] = buses;
-  return best ? offerBuses(buses.slice(0, MAX_SPOKEN).map((bus) => ({
+  return best ? offerBuses(buses.slice(0, MAX_SAID).map((bus) => ({
     label: bus.operator, time: bus.departs, fareInr: bus.fare_from_inr, seatType: bus.fare_is_for === "cheapest seat" ? undefined : bus.fare_is_for,
   })), best.why) : null;
 }
 
 export function showOffer({ shows, time_of_day_available }: ToolOutput<"getShowtimes">): Phrase | null {
   if (shows.length === 0) return null;
-  const offer = offerShows(shows.slice(0, MAX_SPOKEN).map((show) => ({
+  const offer = offerShows(shows.slice(0, MAX_SAID).map((show) => ({
     label: `${show.movie}, ${show.theatre}`, time: show.starts, fareInr: show.fare_from_inr,
   })));
   return time_of_day_available ? offer : join(NOTHING_AT_THAT_TIME, offer);

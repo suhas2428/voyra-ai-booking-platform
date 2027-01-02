@@ -18,8 +18,8 @@ import { defineTool, isoDate, ticketCount, timeOfDay } from "./define";
 
 /** Enough for the model to compare; the screen shows the full list. */
 const MAX_OPTIONS = 5;
-/** What one answer may read aloud. */
-export const MAX_SPOKEN = 3;
+/** The options that "first", "second" and "third" can mean. */
+const MAX_OFFERED = 3;
 
 export async function requireCity(name: string): Promise<City> {
   const cities = await listCities();
@@ -49,7 +49,7 @@ export async function showBuses(turn: TurnContext, search: BusSearch, filters: B
   const all = await buses.searchBuses(search);
   const matching = await priceForSeatType(applyBusFilters(all, filters), filters);
   const best = recommendBuses(matching, { seats, isCheapest: filters.sort === "price" }).slice(0, MAX_OPTIONS);
-  const offeredIds = best.slice(0, MAX_SPOKEN).map(({ bus }) => bus.id);
+  const offeredIds = best.slice(0, MAX_OFFERED).map(({ bus }) => bus.id);
   turn.emit(
     { type: "busSearch", search }, { type: "filters", filters }, { type: "highlight", ids: offeredIds.slice(0, 1) },
     { type: "wishes", wishes: { kind: "bus", from: search.from, to: search.to, date: search.date, offeredIds, proposedDate: null } },
@@ -162,7 +162,7 @@ export const getShowtimes = defineTool({
       .flat().filter(({ option }) => option.seats_left >= seats).sort((a, b) => a.startsAt.localeCompare(b.startsAt));
     const inSlot = input.time_of_day ? all.filter((show) => departureSlot(show.startsAt) === input.time_of_day) : all;
     const options = variedFirst((inSlot.length > 0 ? inSlot : all).map(({ option }) => option)).slice(0, MAX_OPTIONS);
-    const spoken = options.slice(0, MAX_SPOKEN);
+    const spoken = options.slice(0, MAX_OFFERED);
 
     await leaveOldSelection(turn);
     const query = new URLSearchParams({ city: city.id, date: input.date });
@@ -214,7 +214,7 @@ export const compareRides = defineTool({
       { type: "highlight", ids: comparison.options.slice(0, 1).map((option) => option.providerId) },
       { type: "wishes", wishes: {
         kind: "ride", city: start.cityId, pickup: start.id, drop: end.id, when: search.when,
-        offeredIds: comparison.options.slice(0, MAX_SPOKEN).map((option) => option.providerId),
+        offeredIds: comparison.options.slice(0, MAX_OFFERED).map((option) => option.providerId),
       } },
       { type: "navigate", path: `/bike?${new URLSearchParams(search)}` },
     );

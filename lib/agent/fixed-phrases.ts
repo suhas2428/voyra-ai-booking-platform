@@ -24,8 +24,10 @@ export const FIXED_PHRASES: readonly Phrase[] = [
   phrases.SAFE_SECRET, ASK_LOGIN, NOT_BOOKED.book, NOT_BOOKED.cancel, PENDING_EXPIRED, UNCLEAR_NUMBER,
 ];
 
+/** The same words, whatever the punctuation. */
+export const isSameText = (a: string, b: string): boolean => plainWords(a) === plainWords(b);
 const plainWords = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{M}\d]+/gu, " ").trim();
 
 /** The fixed sentence that Gemini copied, if it did. */
 export const findFixedPhrase = (text: string, style: Style): Phrase | undefined =>
-  FIXED_PHRASES.find((phrase) => plainWords(phrase[style]) === plainWords(text));
+  FIXED_PHRASES.find((phrase) => isSameText(phrase[style], text));

@@ -11,6 +11,7 @@ const users: TestUser[] = [];
 beforeAll(async () => {
   gemini = await startFakeGemini();
   vi.spyOn(console, "error").mockImplementation(() => undefined);
+  vi.spyOn(console, "info").mockImplementation(() => undefined);
 });
 afterAll(async () => { await gemini.stop(); await deleteUsers(users); });
 
@@ -87,6 +88,14 @@ describe("live mode", () => {
     gemini.play([call("selectSeats", { bus_id: client.booking.wishes.offeredIds[0], count: 1 }), call("holdSeats"), call("reply", { ready_line: "suggested_answer" })]);
     const held = await conversation.send("ஆமா");
     expect(held.englishText).toMatch(/held for 5 minutes.* Tell me the name, age and gender of the passenger\.$/);
+  });
+
+  it("says its own line when the model copies it, and never repeats the traveller", async () => {
+    const { conversation, say } = await newClient();
+    gemini.play([search, (seen) => reply(resultOf<{ suggested_answer: string }>(seen, "searchBuses").suggested_answer)]);
+    expect((await conversation.send("நாளைக்கு மதுரைக்கு ரெண்டு ஸ்லீப்பர்")).englishText).toMatch(/Shall I take the first one\?$/);
+    gemini.play([reply("First option."), reply("Which one do you mean?")]);
+    expect(await say("first option")).toBe("Which one do you mean?");
   });
 
   it("adds the next question when the model forgets to ask one", async () => {

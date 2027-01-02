@@ -2,7 +2,7 @@ import "server-only";
 import { z } from "zod";
 import type { TurnContext } from "../context";
 import { saysDay } from "../demo/hear";
-import { STANDARD_QUESTIONS } from "../fixed-phrases";
+import { isSameText, STANDARD_QUESTIONS } from "../fixed-phrases";
 import type { Phrase, Style } from "../language";
 import { createSuggester, missingQuestion } from "../next-line";
 import { TOOLS, type ToolOutcome, type ToolRunner } from "../tools";
@@ -65,6 +65,9 @@ export async function answerWithGemini(
   const startedAt = Date.now();
   let corrections = 0;
 
+  /** One line in the server log for each answer: what was called and how long it took. No words of the traveller. */
+  const log = (round: number) => console.info(`[gemini turn] ${round + 1} requests, ${Date.now() - startedAt} ms, ${tools.results.length} tools`);
+
   for (let round = 0; round < MAX_ROUNDS; round++) {
     if (Date.now() - startedAt > TURN_BUDGET_MS) throw new GeminiUnavailable("offline");
     const answer = await ask(steps, SYSTEM_INSTRUCTION, ALL_TOOLS, tools.isLimitReached() ? [REPLY] : ALL_NAMES);
@@ -84,27 +87,34 @@ export async function answerWithGemini(
       else if (call.name === "prepareBooking") suggested = suggest("failed");
       steps.push({
         type: "function_result", name: call.name, call_id: call.id, is_error: !result.ok,
-        result: JSON.stringify({ ...(result.ok ? result.data as object : { error: result.error.message }), ...(suggested ? { [SUGGESTED]: suggested[style] } : {}) }),
+        result: JSON.stringify({ ...(result.ok ? result.data as object : { error: result.error.message }), ...(suggested ? { [SUGGESTED]: suggested[style], how_to_say_it: `Call reply with only ready_line: ${SUGGESTED}` } : {}) }),
       });
-      if (turn.readBack || turn.needsLogin) return null;
+      if (turn.readBack || turn.needsLogin) {
+        log(round);
+        return null;
+      }
     }
 
     const replyCall = calls.find((call) => call.name === REPLY);
     const chosen = replyCall && bookingCalls.length === 0 ? readyLine(replyCall.arguments, suggested) : null;
+    if (bookingCalls.length === 0) log(round);
     if (chosen) return { phrase: chosen };
     const written = replyCall ? replySchema.safeParse(replyCall.arguments) : fromPlainText(answer);
     const facts = `${context}\n${transcript}\n${request.message}\n${JSON.stringify(tools.results)}`;
     // An answer sent together with tool calls was written before their results were known.
     const problem = bookingCalls.length > 0 ? "Read the tool results first, then reply."
       : !written.success || !written.data.display_text || !written.data.speech_text ? "Call reply with a ready_line that exists, or with display_text and speech_text."
-        : findProblem(`${written.data.display_text} ${written.data.speech_text} ${written.data.english_text ?? ""}`, facts);
+        : isSameText(written.data.display_text, request.message) ? "Do not repeat the traveller. Answer, or ask what they would like to do."
+          : findProblem(`${written.data.display_text} ${written.data.speech_text} ${written.data.english_text ?? ""}`, facts);
     if (!problem && written.data?.display_text && written.data.speech_text) {
       const { display_text, speech_text, english_text } = written.data;
+      // The AI copied the suggestion, so the app's own line is used, with its own spoken Tamil.
+      if (suggested && isSameText(display_text, suggested[style])) return { phrase: suggested };
       const question = missingQuestion(display_text, suggested);
       const add = (text: string, key: Style) => (question ? `${text} ${question[key]}` : text);
       return {
         displayText: add(display_text, style), speechText: add(speech_text, style === "en" ? "en" : "ta"),
-        englishText: english_text ? add(english_text, "en") : undefined,
+        englishText: english_text ? add(english_text, "en") : suggested?.en,
       };
     }
 
