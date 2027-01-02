@@ -22,9 +22,12 @@ export class GeminiUnavailable extends Error {
 }
 
 /** A person waits for the answer, so a slow model counts as a busy one. */
-const TIMEOUT_MS = 9_000;
-/** A busy model is left alone for a while, so the next sentences do not wait for it again. */
-const REST_MS = 60_000;
+const TIMEOUT_MS = 8_000;
+/** The free limits are counted per minute, so a busy model is worth another try after a short rest. */
+const REST_MS = 40_000;
+/** After the free limit of the day, asking again every minute only costs time. */
+const LONG_REST_MS = 30 * 60_000;
+const isDailyLimit = (error: unknown) => error instanceof Error && /per day/i.test(error.message);
 const restsUntil = new Map<string, number>();
 
 function statusOf(error: unknown): number | null {
@@ -43,6 +46,25 @@ export function toUnavailable(error: unknown, part: string): GeminiUnavailable {
   return new GeminiUnavailable(status === 429 ? "rate-limit" : status !== null && status < 500 ? "setup" : "offline");
 }
 
+/**
+ * Tries the main model, then the backup. A model that was busy a moment ago is
+ * skipped, so a conversation does not wait for it again and again.
+ */
+export async function tryModels<T>(models: readonly string[], part: string, run: (model: string) => Promise<T>): Promise<T> {
+  let problem = new GeminiUnavailable("offline");
+  for (const model of models) {
+    if ((restsUntil.get(model) ?? 0) > Date.now()) continue;
+    try {
+      return await run(model);
+    } catch (error) {
+      problem = toUnavailable(error, `${part} ${model}`);
+      if (!isTemporary(statusOf(error))) break;
+      restsUntil.set(model, Date.now() + (isDailyLimit(error) ? LONG_REST_MS : REST_MS));
+    }
+  }
+  throw problem;
+}
+
 export function createGemini({ apiKey, model, backupModel, baseUrl }: GeminiSettings) {
   const ai = new GoogleGenAI({ apiKey, ...(baseUrl ? { httpOptions: { baseUrl } } : {}) });
 
@@ -57,19 +79,6 @@ export function createGemini({ apiKey, model, backupModel, baseUrl }: GeminiSett
     }, { timeout: TIMEOUT_MS, maxRetries: 0 });
   }
 
-  /** Tries the main model, then the lighter one. Models that were busy a moment ago are skipped. */
-  return async function ask(input: Step[], systemInstruction: string, tools: GeminiTool[], allowedTools: string[]): Promise<Step[]> {
-    const awake = [model, backupModel ?? model].filter((name) => (restsUntil.get(name) ?? 0) <= Date.now());
-    let problem = new GeminiUnavailable("offline");
-    for (const chosen of awake) {
-      try {
-        return (await send(chosen, input, systemInstruction, tools, allowedTools)).steps ?? [];
-      } catch (error) {
-        problem = toUnavailable(error, `answer ${chosen}`);
-        if (!isTemporary(statusOf(error))) break;
-        restsUntil.set(chosen, Date.now() + REST_MS);
-      }
-    }
-    throw problem;
-  };
+  return (input: Step[], systemInstruction: string, tools: GeminiTool[], allowedTools: string[]): Promise<Step[]> =>
+    tryModels([model, backupModel ?? model], "answer", async (chosen) => (await send(chosen, input, systemInstruction, tools, allowedTools)).steps ?? []);
 }

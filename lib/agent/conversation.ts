@@ -20,7 +20,7 @@ export interface ConversationHost {
   ask: (request: TurnRequest) => Promise<Result<TurnResponse>>;
   confirmBooking: (token: string) => Promise<Result<{ code: string }>>;
   confirmCancellation: (token: string) => Promise<Result<{ code: string; refundInr: number }>>;
-  settings: () => { recognition: SpeechLanguage; hasTamilVoice: boolean; useDemo: boolean };
+  settings: () => { recognition: SpeechLanguage; useDemo: boolean };
 }
 
 export interface Line { id: number; role: "user" | "voyra"; text: string }
@@ -172,8 +172,7 @@ export class Conversation {
   }
 
   private speak(phrase: Phrase): Reply {
-    const { hasTamilVoice, recognition } = this.host.settings();
-    return this.answer(say(phrase, this.style ?? defaultStyle(recognition), hasTamilVoice));
+    return this.answer(say(phrase, this.style ?? defaultStyle(this.host.settings().recognition)));
   }
   private speakError(error: ServiceError): Reply {
     return this.speak(errorPhrase(error));

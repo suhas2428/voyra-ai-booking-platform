@@ -132,6 +132,19 @@ describe("when Gemini has a problem", () => {
     expect(client.booking.busSearch).toEqual({ from: "chennai", to: "madurai", date: TOMORROW });
     expect(client.path).toMatch(/^\/bus/);
   });
+  it("remembers what was said to the AI when the rules take over", async () => {
+    const { client, say } = await newClient();
+    gemini.play([reply("Where from?"), reply("Which day?"), { status: 429 }, { status: 429 }]);
+    await say("I want to go to Madurai");
+    await say("from Chennai");
+    expect(await say("tomorrow")).toMatch(/Shall I take the first one/);
+    expect(client.booking.busSearch).toEqual({ from: "chennai", to: "madurai", date: TOMORROW });
+  });
+  it("speaks our own Tamil when the AI asks a standard question", async () => {
+    const { conversation } = await newClient();
+    gemini.play([[{ name: "reply", arguments: { display_text: "எந்த ஊர்ல இருந்து கிளம்புறீங்க", speech_text: "எந்த ஊரிலிருந்து?" } }]]);
+    expect(await conversation.send("எனக்கு மதுரை போகணும்")).toMatchObject({ speechText: "எந்த ஊர்ல இருந்து கிளம்புறீங்க?", englishText: "Which city are you starting from?" });
+  });
   it("does not try again with a wrong key, but still helps", async () => {
     const { say } = await newClient();
     gemini.play([{ status: 400 }, reply("no")]);

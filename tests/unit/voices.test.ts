@@ -1,6 +1,18 @@
+import { existsSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ASK } from "@/lib/agent/demo/phrases";
+import { FIXED_PHRASES } from "@/lib/agent/fixed-phrases";
+import { say } from "@/lib/agent/language";
 import { createCloudVoice, createSampleReader } from "@/lib/voice/cloud-voice";
 import { chooseVoice } from "@/lib/voice/device-voice";
+import recordings from "@/lib/voice/recordings.json";
+
+it("has a recording of every fixed sentence, in both languages", () => {
+  const spoken = FIXED_PHRASES.flatMap((phrase) => [say(phrase, "ta"), say(phrase, "en")]);
+  const list: Record<string, Record<string, string>> = recordings;
+  // After changing a fixed sentence, run "npm run voice:record".
+  expect(spoken.filter((reply) => !existsSync(`public/voice/${list[reply.speechLanguage]![reply.speechText]}.mp3`)).map((reply) => reply.speechText)).toEqual([]);
+});
 
 describe("choosing a voice of the device", () => {
   const voices = [
@@ -34,6 +46,7 @@ describe("the online voice", () => {
     state = "running"; currentTime = 0; destination = {};
     resume = async () => {};
     createBuffer = (_: number, length: number, rate: number) => ({ duration: length / rate, copyToChannel: () => {} });
+    decodeAudioData = async () => this.createBuffer(1, 2_400, 24_000);
     createBufferSource = () => new FakeSource();
   }
   const answer = vi.fn<typeof fetch>();
@@ -46,30 +59,39 @@ describe("the online voice", () => {
 
   it("plays an answer, and remembers it for the next time", async () => {
     answer.mockResolvedValueOnce(new Response(new Uint8Array(4_800)));
-    const voice = createCloudVoice();
-    expect(voice.isReady()).toBe(false);
+    const voice = createCloudVoice({ isOnline: true });
+    expect(await voice.speak("before any tap", "ta-IN")).toBe(false);
     voice.prepare();
-    expect(voice.isReady()).toBe(true);
     expect(await voice.speak("வணக்கம்", "ta-IN")).toBe(true);
     expect(await voice.speak("வணக்கம்", "ta-IN")).toBe(true);
     expect(answer).toHaveBeenCalledTimes(1);
     expect(played).toHaveLength(2);
   });
+  it("plays a recorded question without the online voice", async () => {
+    answer.mockResolvedValueOnce(new Response(new Uint8Array(100)));
+    const voice = createCloudVoice({ isOnline: false });
+    voice.prepare();
+    const { speechText, speechLanguage } = say(ASK.from, "ta");
+    expect(await voice.speak(speechText, speechLanguage)).toBe(true);
+    expect(answer.mock.calls[0]![0]).toMatch(/^\/voice\/ta-\w+\.mp3$/);
+    expect(await voice.speak("something new", "en-IN")).toBe(false);
+    expect(answer).toHaveBeenCalledTimes(1);
+  });
   it("hands over to the device voice after a failure, and rests", async () => {
     answer.mockResolvedValueOnce(new Response(null, { status: 429 }));
-    const voice = createCloudVoice();
+    const voice = createCloudVoice({ isOnline: true });
     voice.prepare();
     expect(await voice.speak("hello", "en-IN")).toBe(false);
-    expect(voice.isReady()).toBe(false);
+    expect(await voice.speak("hello again", "en-IN")).toBe(false);
+    expect(answer).toHaveBeenCalledTimes(1);
   });
   it("stays quiet when it was cancelled while loading", async () => {
     answer.mockImplementationOnce((_, init) => new Promise((_resolve, reject) => init?.signal?.addEventListener("abort", () => reject(new Error("aborted")))));
-    const voice = createCloudVoice();
+    const voice = createCloudVoice({ isOnline: true });
     voice.prepare();
     const speaking = voice.speak("hello", "en-IN");
     voice.cancel();
     expect(await speaking).toBe(true);
     expect(played).toHaveLength(0);
-    expect(voice.isReady()).toBe(true);
   });
 });

@@ -3,11 +3,12 @@ import { takePhone } from "@/lib/domain/phone";
 import { createContext, type Caller } from "./context";
 import { answerInDemoMode } from "./demo/brain";
 import { mentionsSecret } from "./demo/hear";
-import { answerWithGemini } from "./gemini/brain";
+import { findFixedPhrase } from "./fixed-phrases";
+import { answerWithGemini, type WrittenReply } from "./gemini/brain";
 import { GeminiUnavailable, type GeminiSettings } from "./gemini/client";
 import { defaultStyle, detectStyle, say, type Phrase, type Reply, type SpeechLanguage, type Style } from "./language";
 import { toSpeech } from "./pronounce";
-import { ASK_LOGIN } from "./read-back";
+import { ASK_LOGIN, UNCLEAR_NUMBER } from "./read-back";
 import { createToolRunner } from "./tools";
 import type { TurnRequest, TurnResponse } from "./types";
 
@@ -17,13 +18,7 @@ const CHECK_SCREEN: Phrase = {
   ta: "சரியான விவரத்தை ஸ்க்ரீன்ல பாருங்க, அடுத்து என்ன வேணும்னு சொல்லுங்க.",
 };
 
-const UNCLEAR_NUMBER: Phrase = {
-  en: "That does not look like a full WhatsApp number. Please say all 10 digits together, or type them.",
-  tanglish: "Andha WhatsApp number muzhusa illa. 10 digits um serthu sollunga, illa type pannunga.",
-  ta: "அந்த வாட்ஸ்அப் நம்பர் முழுசா இல்லைங்க. 10 நம்பரையும் சேர்த்து சொல்லுங்க, இல்லைன்னா டைப் பண்ணுங்க.",
-};
-
-/** The AI writes one language only, so this is said when its Tamil cannot be spoken. */
+/** Said when the AI sent no English and its Tamil cannot be spoken. */
 const READ_ON_SCREEN = "My answer is on the screen.";
 
 interface TurnOptions {
@@ -39,7 +34,7 @@ export async function runTurn(request: TurnRequest, { caller, isLoggedIn, gemini
   let turn = createContext(request.booking, caller, now);
   const earlier = request.history.filter((line) => line.role === "user").map((line) => line.text);
   const style = detectStyle(request.message, earlier, defaultStyle(request.recognition));
-  const speak = (phrase: Phrase) => say(phrase, style, request.hasTamilVoice);
+  const speak = (phrase: Phrase) => say(phrase, style);
   let isBusy = false;
 
   // The app listens for the WhatsApp number itself, so the AI never receives one.
@@ -48,14 +43,17 @@ export async function runTurn(request: TurnRequest, { caller, isLoggedIn, gemini
   const phone = isSecret ? null : heard.phone;
   if (phone) turn.emit({ type: "whatsapp", phone });
 
-  const answerWithRules = async () => speak(await answerInDemoMode(heard.rest, turn, createToolRunner(turn), phone !== null));
+  const answerWithRules = async (remembered: readonly string[] = []) =>
+    speak(await answerInDemoMode(heard.rest, turn, createToolRunner(turn), phone !== null, remembered));
 
   async function answer(): Promise<Reply> {
     if (heard.isUnclear && !isSecret && turn.booking.selection) return speak(UNCLEAR_NUMBER);
     if (!gemini) return answerWithRules();
     try {
       const written = await answerWithGemini(hidePhones(request), turn, createToolRunner(turn), { style, isLoggedIn, settings: gemini });
-      return written ? withVoice(written, style, request.hasTamilVoice) : speak(CHECK_SCREEN);
+      if (!written) return speak(CHECK_SCREEN);
+      const fixed = findFixedPhrase(written.displayText, style);
+      return fixed ? speak(fixed) : withVoice(written, style);
     } catch (error) {
       if (!(error instanceof GeminiUnavailable)) throw error;
       // The conversation must not stop because Google is busy. The scripted rules answer this
@@ -63,7 +61,7 @@ export async function runTurn(request: TurnRequest, { caller, isLoggedIn, gemini
       isBusy = true;
       turn = createContext(request.booking, caller, now);
       if (phone) turn.emit({ type: "whatsapp", phone });
-      return answerWithRules();
+      return answerWithRules(saidSinceLastBooking(request.history));
     }
   }
 
@@ -78,9 +76,15 @@ function hidePhones(request: TurnRequest): TurnRequest {
   return { ...request, message: hide(request.message), history: request.history.map((line) => ({ ...line, text: hide(line.text) })) };
 }
 
-function withVoice({ displayText, speechText }: { displayText: string; speechText: string }, style: Style, hasTamilVoice: boolean): Reply {
-  const isTamil = style !== "en" && hasTamilVoice && /[\u0B80-\u0BFF]/.test(speechText);
+function withVoice({ displayText, speechText, englishText }: WrittenReply, style: Style): Reply {
+  const isTamil = style !== "en" && /[\u0B80-\u0BFF]/.test(speechText);
   const speechLanguage: SpeechLanguage = isTamil ? "ta-IN" : "en-IN";
   const spoken = toSpeech(speechText, speechLanguage);
-  return { displayText, speechText: spoken, speechLanguage, englishText: isTamil ? READ_ON_SCREEN : spoken };
+  return { displayText, speechText: spoken, speechLanguage, englishText: isTamil ? toSpeech(englishText ?? READ_ON_SCREEN, "en-IN") : spoken };
+}
+
+/** Voyra names a booking ID only when a booking was made or cancelled. What was said before that is finished. */
+function saidSinceLastBooking(history: TurnRequest["history"]): string[] {
+  const finished = history.findLastIndex((line) => line.role === "voyra" && /\bVYR[A-Z0-9]{6}\b/.test(line.text));
+  return history.slice(finished + 1).filter((line) => line.role === "user").map((line) => line.text);
 }

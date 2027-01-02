@@ -10,22 +10,22 @@ export interface Speaker {
   cancel: () => void;
 }
 
-/** Uses the natural online voice when there is one, and the best voice of this device otherwise. */
-export function createSpeaker(cloud: CloudVoice | null): Speaker {
+/** Uses the natural voice when it can, and the best voice of this device otherwise. */
+export function createSpeaker(natural: CloudVoice): Speaker {
   const device = createDeviceVoice();
   /** Changes on every cancel, so a voice that was still loading stays quiet. */
   let turn = 0;
 
   const cancel = () => {
     turn++;
-    cloud?.cancel();
+    natural.cancel();
     device.cancel();
   };
 
   async function speak(reply: Reply): Promise<void> {
     cancel();
     const mine = turn;
-    if (cloud?.isReady() && await cloud.speak(reply.speechText, reply.speechLanguage)) return;
+    if (await natural.speak(reply.speechText, reply.speechLanguage)) return;
     await whenVoicesReady();
     if (mine !== turn) return;
     // An English voice cannot read Tamil letters, so it says the English words.
@@ -35,7 +35,7 @@ export function createSpeaker(cloud: CloudVoice | null): Speaker {
 
   return {
     prepare: () => {
-      cloud?.prepare();
+      natural.prepare();
       void whenVoicesReady();
     },
     speak, cancel,

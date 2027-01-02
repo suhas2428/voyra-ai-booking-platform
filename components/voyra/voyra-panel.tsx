@@ -93,7 +93,7 @@ export function VoyraPanel({ voyra, isLive, startsTyping, onClose }: VoyraPanelP
 
         {voice.problem && <p role="alert" className="border-l-4 border-vermilion pl-3 text-[0.95rem]">{PROBLEMS[voice.problem]}</p>}
         {language === "ta-IN" && !hasTamilVoice && (
-          <p className="border-l-4 border-amber pl-3 text-[0.95rem]">This device has no Tamil voice, so Voyra understands Tamil but speaks English. To hear Tamil, add a Tamil voice in your device&apos;s speech settings, or try Microsoft Edge.</p>
+          <p className="border-l-4 border-amber pl-3 text-[0.95rem]">This device has no Tamil voice, so Voyra asks questions in Tamil but reads prices and times in English. To hear everything in Tamil, add a Tamil voice in your device&apos;s speech settings, or try Microsoft Edge.</p>
         )}
         {talk.isBusy && !isDemo && <p className="text-[0.95rem]">Google&apos;s AI is busy, so Voyra used its own simple rules for this reply. Your booking is safe. <button type="button" onClick={() => chooseDemo(true)} className="min-h-8 font-bold underline underline-offset-4">Use Demo Mode for now</button></p>}
         {isLive && isDemoChosen && <p className="text-[0.95rem]">Replies are scripted now. <button type="button" onClick={() => chooseDemo(false)} className="min-h-8 font-bold underline underline-offset-4">Go back to the AI</button></p>}

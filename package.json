@@ -21,7 +21,8 @@
     "db:stop": "supabase stop",
     "db:types": "supabase gen types typescript --local > lib/db/database.types.ts",
     "demo:reset": "tsx scripts/seed.ts --reset",
-    "demo:refresh": "tsx scripts/seed.ts"
+    "demo:refresh": "tsx scripts/seed.ts",
+    "voice:record": "tsx scripts/record-voice.ts"
   },
   "dependencies": {
     "@google/genai": "^3.12.0",

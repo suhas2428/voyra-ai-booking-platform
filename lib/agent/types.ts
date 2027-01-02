@@ -53,7 +53,6 @@ const bookingSchema = z.object({
 export const turnRequestSchema = z.object({
   message: z.string().trim().min(1).max(MAX_MESSAGE_LENGTH),
   recognition: z.enum(["ta-IN", "en-IN"]),
-  hasTamilVoice: z.boolean(),
   history: z.array(z.object({ role: z.enum(["user", "voyra"]), text: z.string().max(1000) })).max(MAX_HISTORY),
   booking: bookingSchema,
   /** The traveller switched to Demo Mode, for example when Gemini is busy. */

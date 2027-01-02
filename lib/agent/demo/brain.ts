@@ -31,10 +31,18 @@ const wishesOf = (talk: Talk): Wishes => talk.turn.booking.wishes;
 const wish = (talk: Talk, wishes: Partial<Wishes>) => talk.turn.emit({ type: "wishes", wishes });
 const problem = (result: Result<unknown>): Phrase => (result.ok ? phrases.plain("") : errorPhrase(result.error));
 
-export async function answerInDemoMode(message: string, turn: TurnContext, tools: ToolRunner, hasNewPhone = false): Promise<Phrase> {
+export async function answerInDemoMode(message: string, turn: TurnContext, tools: ToolRunner, hasNewPhone = false, remembered: readonly string[] = []): Promise<Phrase> {
   const [cities, places, movies] = await Promise.all([listCities(), listPlaces(), listMovies()]);
-  const talk: Talk = { turn, tools, message, hasNewPhone, heard: hear(message, { cities, places, movies }, turn.now), today: istDateOf(turn.now) };
+  const listen = (words: string): Talk => ({
+    turn, tools, message: words, hasNewPhone, heard: hear(words, { cities, places, movies }, turn.now), today: istDateOf(turn.now),
+  });
+  const talk = listen(message);
   const { heard } = talk;
+  // Gemini keeps what was said in its own head. When the rules take over, they read it again.
+  if (!wishesOf(talk).kind) remembered.map(listen).forEach((earlier) => {
+    if (earlier.heard.wantsFreshStart) wish(earlier, EMPTY_WISHES);
+    else learnWishes(earlier);
+  });
 
   if (heard.mentionsSecret) return phrases.SAFE_SECRET;
   if (heard.wantsToCancel) return cancel(talk);

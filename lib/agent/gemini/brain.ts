@@ -12,8 +12,9 @@ const REPLY = "reply";
 const replySchema = z.object({
   display_text: z.string().trim().min(1).max(600).describe("Shown on screen"),
   speech_text: z.string().trim().min(1).max(600).describe("Read aloud"),
+  english_text: z.string().trim().max(600).optional().describe("The same message in simple English, only when speech_text is Tamil"),
 });
-export interface WrittenReply { displayText: string; speechText: string }
+export interface WrittenReply { displayText: string; speechText: string; englishText: string | undefined }
 
 /** Enough for six tool calls made one at a time, an answer and one correction. */
 const MAX_ROUNDS = 9;
@@ -71,8 +72,8 @@ export async function answerWithGemini(
     // An answer sent together with tool calls was written before their results were known.
     const problem = bookingCalls.length > 0 ? "Read the tool results first, then reply."
       : !written.success ? "Call reply with display_text and speech_text."
-        : findProblem(`${written.data.display_text} ${written.data.speech_text}`, facts);
-    if (!problem && written.success) return { displayText: written.data.display_text, speechText: written.data.speech_text };
+        : findProblem(Object.values(written.data).join(" "), facts);
+    if (!problem && written.success) return { displayText: written.data.display_text, speechText: written.data.speech_text, englishText: written.data.english_text || undefined };
 
     if (bookingCalls.length === 0 && ++corrections > 1) return null;
     if (replyCall) steps.push({ type: "function_result", name: REPLY, call_id: replyCall.id, is_error: true, result: problem ?? "" });

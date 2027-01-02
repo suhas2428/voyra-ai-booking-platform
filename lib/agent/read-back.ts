@@ -112,3 +112,9 @@ export function cancelledPhrase(code: string, refundInr: number): Phrase {
     ta: `புக்கிங் ${code} கேன்சல் ஆயிடுச்சு. டெமோ ரீஃபண்ட் ${refund}.`,
   };
 }
+
+export const UNCLEAR_NUMBER: Phrase = {
+  en: "That does not look like a full WhatsApp number. Please say all 10 digits together, or type them.",
+  tanglish: "Andha WhatsApp number muzhusa illa. 10 digits um serthu sollunga, illa type pannunga.",
+  ta: "அந்த வாட்ஸ்அப் நம்பர் முழுசா இல்லைங்க. 10 நம்பரையும் சேர்த்து சொல்லுங்க, இல்லைன்னா டைப் பண்ணுங்க.",
+};

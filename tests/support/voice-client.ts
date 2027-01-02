@@ -8,13 +8,13 @@ import { AppError, toResult } from "@/lib/services/errors";
 import { changeBooking, EMPTY_BOOKING, type BookingData } from "@/lib/store/booking-state";
 import type { TestUser } from "./booking-fixtures";
 
-interface VoiceClientOptions { user: TestUser; gemini?: GeminiSettings; isLoggedIn?: boolean; hasTamilVoice?: boolean; recognition?: SpeechLanguage; now?: Date }
+interface VoiceClientOptions { user: TestUser; gemini?: GeminiSettings; isLoggedIn?: boolean; recognition?: SpeechLanguage; now?: Date }
 
 /**
  * A browser without a screen: the real conversation, the real agent and the
  * real booking services, with cookies and pages replaced by plain values.
  */
-export function createVoiceClient({ user, gemini, isLoggedIn = true, hasTamilVoice = false, recognition = "en-IN", now }: VoiceClientOptions) {
+export function createVoiceClient({ user, gemini, isLoggedIn = true, recognition = "en-IN", now }: VoiceClientOptions) {
   const client = { booking: { ...EMPTY_BOOKING } as BookingData, path: "/", isLoggedIn, tickets: [] as string[], confirmCalls: 0 };
   const caller = {
     holderId: async () => user.holderId,
@@ -39,7 +39,7 @@ export function createVoiceClient({ user, gemini, isLoggedIn = true, hasTamilVoi
     })),
     confirmBooking: (token) => { client.confirmCalls++; return toResult(() => confirmBooking(token, user.userId)); },
     confirmCancellation: (token) => { client.confirmCalls++; return toResult(() => confirmCancellation(token, user.userId)); },
-    settings: () => ({ recognition, hasTamilVoice, useDemo: false }),
+    settings: () => ({ recognition, useDemo: false }),
   };
   const conversation = new Conversation(host);
   return { client, conversation, say: async (text: string) => (await conversation.send(text)).displayText };

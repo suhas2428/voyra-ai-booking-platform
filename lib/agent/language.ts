@@ -10,7 +10,7 @@ export interface Reply {
   displayText: string;
   speechText: string;
   speechLanguage: SpeechLanguage;
-  /** Spoken instead when it turns out that no Tamil voice is available. */
+  /** Spoken instead when no Tamil voice is available. */
   englishText: string;
 }
 
@@ -45,9 +45,9 @@ export function detectStyle(message: string, earlier: readonly string[] = [], ot
   return otherwise;
 }
 
-/** Shows the traveller's own style. Speaks Tamil only when a Tamil voice is available. */
-export function say(phrase: Phrase, style: Style, hasTamilVoice: boolean): Reply {
-  const speechLanguage: SpeechLanguage = style !== "en" && hasTamilVoice ? "ta-IN" : "en-IN";
+/** Shows the traveller's own style. Someone who writes Tamil or Tanglish hears Tamil. */
+export function say(phrase: Phrase, style: Style): Reply {
+  const speechLanguage: SpeechLanguage = style === "en" ? "en-IN" : "ta-IN";
   const englishText = toSpeech(phrase.en, "en-IN");
   return {
     displayText: phrase[style],

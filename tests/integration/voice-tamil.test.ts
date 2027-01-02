@@ -13,7 +13,7 @@ afterAll(() => deleteUsers(users));
 async function newClient() {
   const user = await createUser("கவிதா");
   users.push(user);
-  const client = createVoiceClient({ user, hasTamilVoice: true, recognition: "ta-IN" });
+  const client = createVoiceClient({ user, recognition: "ta-IN" });
   /** Says one sentence. Every spoken answer must be Tamil, without English letters or digits. */
   const say = async (words: string) => {
     const reply = await client.conversation.send(words);

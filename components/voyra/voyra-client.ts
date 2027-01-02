@@ -47,8 +47,6 @@ function savedLanguage(): SpeechLanguage {
 /** Connects the conversation and the voice session to this browser: pages, store, microphone and voice. */
 export function createVoyraClient(router: ReturnType<typeof useRouter>, hasCloudVoice: boolean) {
   const settings = { language: "en-IN" as SpeechLanguage, useDemo: false };
-  const cloud = hasCloudVoice ? createCloudVoice() : null;
-  const canSpeakTamil = () => cloud?.isReady() === true || canSpeakTamilOnDevice();
   let hasFinishedBooking = false;
   let nextPage: ReturnType<typeof setTimeout> | undefined;
 
@@ -76,12 +74,12 @@ export function createVoyraClient(router: ReturnType<typeof useRouter>, hasCloud
     ask: askServer,
     confirmBooking: confirmBookingAction,
     confirmCancellation: confirmCancellationAction,
-    settings: () => ({ recognition: settings.language, hasTamilVoice: canSpeakTamil(), useDemo: settings.useDemo }),
+    settings: () => ({ recognition: settings.language, useDemo: settings.useDemo }),
   });
   const session = new VoiceSession({
     createRecognizer, canListen,
     language: () => settings.language,
-    speaker: createSpeaker(cloud),
+    speaker: createSpeaker(createCloudVoice({ isOnline: hasCloudVoice })),
     send: (message) => conversation.send(message),
     shouldRest: conversation.isWaitingForLogin,
     // No answer means no booking.
@@ -90,7 +88,7 @@ export function createVoyraClient(router: ReturnType<typeof useRouter>, hasCloud
 
   return {
     conversation, session, savedLanguage, watchVoices,
-    /** False on a computer without a Tamil voice, where Voyra has to speak English. */
+    /** False on a computer without a Tamil voice, where answers that were not recorded are in English. */
     hasTamilVoice: () => hasCloudVoice || canSpeakTamilOnDevice(),
     setLanguage: (language: SpeechLanguage) => {
       settings.language = language;

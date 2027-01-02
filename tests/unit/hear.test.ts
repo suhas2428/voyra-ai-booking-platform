@@ -108,9 +108,9 @@ describe("speaking", () => {
     expect(detectStyle("நாளைக்கு")).toBe("ta");
     expect(detectStyle("I want a bus to Madurai")).toBe("en");
   });
-  it("speaks Tamil script only when the device has a Tamil voice", () => {
-    expect(say(phrase, "tanglish", true)).toEqual({ displayText: "Mothham ₹1,140.", speechText: "மொத்தம் ஆயிரத்தி நூத்தி நாற்பது ரூபாய், ராத்திரி ஒம்பது மணி முப்பத்தி அஞ்சு நிமிஷம்.", speechLanguage: "ta-IN", englishText: "Total 1140 rupees at 9:35 PM." });
-    expect(say(phrase, "tanglish", false)).toEqual({ displayText: "Mothham ₹1,140.", speechText: "Total 1140 rupees at 9:35 PM.", speechLanguage: "en-IN", englishText: "Total 1140 rupees at 9:35 PM." });
+  it("speaks Tamil to people who write Tamil or Tanglish, with English in reserve", () => {
+    expect(say(phrase, "tanglish")).toEqual({ displayText: "Mothham ₹1,140.", speechText: "மொத்தம் ஆயிரத்தி நூத்தி நாற்பது ரூபாய், ராத்திரி ஒம்பது மணி முப்பத்தி அஞ்சு நிமிஷம்.", speechLanguage: "ta-IN", englishText: "Total 1140 rupees at 9:35 PM." });
+    expect(say(phrase, "en")).toEqual({ displayText: "Total ₹1,140 at 9:35 pm.", speechText: "Total 1140 rupees at 9:35 PM.", speechLanguage: "en-IN", englishText: "Total 1140 rupees at 9:35 PM." });
   });
   it("reads amounts as words", () => expect(toSpeech("₹2,184", "en-IN")).toBe("2184 rupees"));
 });

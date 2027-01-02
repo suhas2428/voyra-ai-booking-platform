@@ -2,11 +2,15 @@ import "server-only";
 import { z } from "zod";
 import { siteUrl, supabaseEnv } from "./supabase-env";
 
-const DEFAULT_GEMINI_MODEL = "gemini-3.8-flash";
-/** Answers when the main model is busy. Free, quick, and with its own limits. */
-const DEFAULT_GEMINI_BACKUP_MODEL = "gemini-3.5-flash-lite";
+/**
+ * In January 2027 the free plan allowed 15 requests a minute for Flash-Lite, but
+ * only 20 a day for Flash, which is about one booking. So the lighter one goes first.
+ */
+const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
+const DEFAULT_GEMINI_BACKUP_MODEL = "gemini-3.8-flash";
 /** Google suggests the Lite voice for conversations, because it starts sooner. */
 const DEFAULT_GEMINI_VOICE_MODEL = "gemini-3.8-flash-lite-tts";
+const DEFAULT_GEMINI_BACKUP_VOICE_MODEL = "gemini-3.8-flash-tts";
 
 const DEFAULT_WHATSAPP_VERSION = "v26.0";
 
@@ -20,6 +24,7 @@ const envSchema = z.object({
   GEMINI_MODEL: z.string().trim().optional().transform((model) => model || DEFAULT_GEMINI_MODEL),
   GEMINI_BACKUP_MODEL: z.string().trim().optional().transform((model) => model || DEFAULT_GEMINI_BACKUP_MODEL),
   GEMINI_VOICE_MODEL: z.string().trim().optional().transform((model) => model || DEFAULT_GEMINI_VOICE_MODEL),
+  GEMINI_BACKUP_VOICE_MODEL: z.string().trim().optional().transform((model) => model || DEFAULT_GEMINI_BACKUP_VOICE_MODEL),
   // Only the automated tests set this, to talk to a pretend Gemini.
   GEMINI_BASE_URL: z.url().optional(),
   // All three are needed for automatic sending. Without them, travellers send the ticket with one tap.
@@ -56,7 +61,7 @@ export function geminiSettings(): { apiKey: string; model: string; backupModel?:
 /** The natural voice uses the same free key. Null means that the device's own voice speaks. */
 export function voiceSettings(): ReturnType<typeof geminiSettings> {
   const gemini = geminiSettings();
-  return gemini && { ...gemini, model: serverEnv().GEMINI_VOICE_MODEL };
+  return gemini && { ...gemini, model: serverEnv().GEMINI_VOICE_MODEL, backupModel: serverEnv().GEMINI_BACKUP_VOICE_MODEL };
 }
 
 export interface WhatsAppSettings {

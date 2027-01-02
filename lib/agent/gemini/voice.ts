@@ -3,7 +3,7 @@ import { GoogleGenAI } from "@google/genai";
 import { z } from "zod";
 import type { SpeechLanguage } from "../language";
 import { hideSpokenPhone } from "../pronounce";
-import { toUnavailable, type GeminiSettings } from "./client";
+import { tryModels, type GeminiSettings } from "./client";
 
 export const speechRequestSchema = z.object({ text: z.string().trim().min(1).max(1500), language: z.enum(["ta-IN", "en-IN"]) });
 type SpeechRequest = z.output<typeof speechRequestSchema>;
@@ -15,15 +15,20 @@ const STYLE: Record<SpeechLanguage, string> = {
   "ta-IN": "A friendly native Tamil speaker from Tamil Nadu on a phone call. Everyday spoken Tamil, warm and clear, at a normal talking pace.",
   "en-IN": "A friendly Indian English speaker on a phone call. Warm and clear, at a normal talking pace. Indian names are pronounced the Indian way.",
 };
-const FIRST_SOUND_MS = 8_000;
+const FIRST_SOUND_MS = 4_500;
 
 /**
  * Streams raw sound (16-bit, mono, 24,000 samples a second) while Gemini is
- * still speaking, so the answer starts quickly. It waits for the first piece,
- * which means that a failure becomes an error and not silence.
+ * still speaking, so the answer starts quickly. The free plan allows only a few
+ * answers a minute from each voice model, so there is a second one.
  */
-export async function streamSpeech({ text, language }: SpeechRequest, settings: GeminiSettings, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> {
-  const { apiKey, model, baseUrl } = settings;
+export function streamSpeech(request: SpeechRequest, settings: GeminiSettings, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> {
+  const { model, backupModel } = settings;
+  return tryModels(backupModel ? [model, backupModel] : [model], "voice", (chosen) => startSpeech(request, { ...settings, model: chosen }, signal));
+}
+
+/** Waits for the first piece of sound, which means that a failure becomes an error and not silence. */
+async function startSpeech({ text, language }: SpeechRequest, { apiKey, model, baseUrl }: GeminiSettings, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> {
   // The voice models are only in the beta version of the API.
   const ai = new GoogleGenAI({ apiKey, httpOptions: { apiVersion: "v1beta", ...(baseUrl ? { baseUrl } : {}) } });
   const stop = new AbortController();
@@ -57,8 +62,6 @@ export async function streamSpeech({ text, language }: SpeechRequest, settings: 
       },
       cancel: () => stop.abort(),
     });
-  } catch (error) {
-    throw toUnavailable(error, "voice");
   } finally {
     clearTimeout(timer);
   }
