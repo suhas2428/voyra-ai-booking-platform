@@ -128,6 +128,13 @@ function hearDate(sentence: string, today: IsoDate): IsoDate | null {
   return addDays(today, ahead === 0 && /\b(next|adutha)\b|அடுத்த வார/.test(text) ? 7 : ahead);
 }
 
+const OTHER_DAY_WORDS = /\d|\b(next|week|weekend|month|now|soon|earliest|holiday|pongal|diwali|adutha|vaaram|maasam|ippo)|அடுத்த|வார|மாச|விடுமுறை|லீவு|பொங்கல்|தீபாவளி|இப்போ|சீக்கிர/;
+/** True when a day may have been named, also in words that only the AI can work out, such as "on Pongal". */
+export function saysDay(message: string, now: Date): boolean {
+  const text = simplify(message);
+  return hearDate(text, istDateOf(now)) !== null || OTHER_DAY_WORDS.test(text);
+}
+
 function hearSlot(text: string): DepartureSlot | null {
   if (/\b(tonight|night|nite|raathiri|rathiri|iravu|nightla)|இரவு|ராத்திரி|நைட்/.test(text)) return "night";
   if (/\b(evening|maalai|malai|saa?yangaalam|saa?yandhiram|eve)|மாலை|சாயங்கால|சாயந்த|ஈவினிங்|ஈவ்னிங்/.test(text)) return "evening";

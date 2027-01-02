@@ -73,6 +73,38 @@ describe("live mode", () => {
     expect(await getMyBookings(user.db)).toHaveLength(0);
   });
 
+  it("lets the model choose a sentence of the app, in everyday Tamil and with English in reserve", async () => {
+    const { client, conversation } = await newClient();
+    gemini.play([search, (seen) => {
+      expect(resultOf<{ suggested_answer: string }>(seen, "searchBuses").suggested_answer).toMatch(/முதல்ல சொன்னதை எடுக்கட்டுமா\?$/);
+      return call("reply", { ready_line: "suggested_answer" });
+    }]);
+    const offer = await conversation.send("நாளைக்கு மதுரைக்கு ரெண்டு ஸ்லீப்பர்");
+    expect(offer).toMatchObject({ speechLanguage: "ta-IN" });
+    expect(offer.displayText).toMatch(/முதல்ல சொன்னதை எடுக்கட்டுமா\?$/);
+    expect(offer.englishText).toMatch(/Shall I take the first one\?$/);
+
+    gemini.play([call("selectSeats", { bus_id: client.booking.wishes.offeredIds[0], count: 1 }), call("holdSeats"), call("reply", { ready_line: "suggested_answer" })]);
+    const held = await conversation.send("ஆமா");
+    expect(held.englishText).toMatch(/held for 5 minutes.* Tell me the name, age and gender of the passenger\.$/);
+  });
+
+  it("adds the next question when the model forgets to ask one", async () => {
+    const { say } = await newClient();
+    gemini.play([search, reply("There are good buses.")]);
+    expect(await say("two sleepers to Madurai tomorrow")).toBe("There are good buses. Shall I take the first one?");
+  });
+
+  it("does not let the model assume a day", async () => {
+    const { client, say } = await newClient();
+    gemini.play([search, call("reply", { ready_line: "date" })]);
+    expect(await say("bus from Chennai to Madurai")).toBe("For which day?");
+    expect(resultOf<{ error: string }>(gemini.seen[1]!, "searchBuses").error).toMatch(/not said which day/);
+    expect(client.booking.busSearch).toBeNull();
+    gemini.play([search, call("reply", { ready_line: "suggested_answer" })]);
+    expect(await say("tomorrow")).toMatch(/Shall I take the first one\?$/);
+  });
+
   it("rejects an invented fare once, then falls back to a safe sentence", async () => {
     const { say } = await newClient();
     gemini.play([reply("It costs ₹99."), reply("Which city are you starting from?")]);
@@ -99,7 +131,7 @@ describe("live mode", () => {
   it("checks tool inputs", async () => {
     const { client, say } = await newClient();
     gemini.play([[{ name: "searchBuses", arguments: { from: "Atlantis", to: "madurai", date: TOMORROW } }, { name: "navigateTo", arguments: { page: "https://evil.example" } }], reply("Which city?")]);
-    await say("bus from Atlantis");
+    await say("bus from Atlantis tomorrow");
     expect(resultOf<{ error: string }>(gemini.seen[1]!, "searchBuses").error).toMatch(/does not serve/);
     expect(client.path).toBe("/");
   });

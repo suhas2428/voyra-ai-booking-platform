@@ -55,6 +55,7 @@ export async function showBuses(turn: TurnContext, search: BusSearch, filters: B
     { type: "wishes", wishes: { kind: "bus", from: search.from, to: search.to, date: search.date, offeredIds, proposedDate: null } },
     { type: "navigate", path: `/bus?${new URLSearchParams({ ...search })}` },
   );
+  const seatType = filters.sleeper === filters.seater ? "cheapest seat" as const : filters.sleeper ? "sleeper" as const : "seater" as const;
   return {
     date: search.date,
     buses_that_day: all.length,
@@ -62,7 +63,7 @@ export async function showBuses(turn: TurnContext, search: BusSearch, filters: B
     options_best_first: best.map(({ bus, reason }) => ({
       bus_id: bus.id, operator: bus.operator, type: bus.busType, day: formatDay(bus.departsAt),
       departs: formatTime(bus.departsAt), arrives: formatTime(bus.arrivesAt), duration: formatDuration(bus.durationMin),
-      fare_from_inr: bus.fromPriceInr, fare_is_for: filters.sleeper === filters.seater ? "cheapest seat" : filters.sleeper ? "sleeper" : "seater",
+      fare_from_inr: bus.fromPriceInr, fare_is_for: seatType,
       seats_left: bus.seatsLeft, rating: bus.rating, why: reason,
     })),
   };

@@ -52,6 +52,7 @@ export async function runTurn(request: TurnRequest, { caller, isLoggedIn, gemini
     try {
       const written = await answerWithGemini(hidePhones(request), turn, createToolRunner(turn), { style, isLoggedIn, settings: gemini });
       if (!written) return speak(CHECK_SCREEN);
+      if ("phrase" in written) return speak(written.phrase);
       const fixed = findFixedPhrase(written.displayText, style);
       return fixed ? speak(fixed) : withVoice(written, style);
     } catch (error) {

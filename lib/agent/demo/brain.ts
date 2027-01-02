@@ -17,6 +17,7 @@ import type { ToolRunner } from "../tools";
 import { NEED_WHATSAPP } from "../tools/review";
 import { missingDetails } from "../tools/seats";
 import { hear, hearPassengers, isNearTime, mergePassengers, slotOfTime, type Heard } from "./hear";
+import { askForPassenger, busOffer, rideOffer, showOffer } from "../next-line";
 import * as phrases from "./phrases";
 import { ASK, join } from "./phrases";
 
@@ -171,12 +172,9 @@ async function offerBuses(talk: Talk): Promise<Phrase> {
   const result = isExact || first.data.buses_that_day === 0 ? first : await talk.tools.call("searchBuses", base);
   if (!result.ok) return problem(result);
 
-  const options = result.data.options_best_first;
-  const [best] = options;
-  if (!best) return noBuses(talk, from, to, date);
+  const offer = busOffer(result.data.options_best_first);
+  if (!offer) return noBuses(talk, from, to, date);
   if (!isExact) wish(talk, { slot: null, seatType: null, isAc: false });
-  const spoken = options.slice(0, 3).map((o) => ({ label: o.operator, time: o.departs, fareInr: o.fare_from_inr, seatType: isExact ? seatType ?? undefined : undefined }));
-  const offer = phrases.offerBuses(spoken, best.why);
   return isExact ? offer : join(phrases.NOTHING_AT_THAT_TIME, offer);
 }
 
@@ -289,10 +287,7 @@ async function addPassengers(talk: Talk, seatNos: string[], people: ReturnType<t
 
 /** Asks for the next missing detail, or moves on to the review. */
 async function finishBus(talk: Talk): Promise<Phrase> {
-  const { booking } = talk.turn;
-  const [next] = missingDetails(booking);
-  if (!next) return review(talk);
-  return phrases.askPassenger(next.number, booking.hold?.seatNos.length ?? 1, booking.passengers[next.seat]?.name ?? "", next.fields);
+  return askForPassenger(talk.turn.booking) ?? review(talk);
 }
 
 async function review({ tools }: Talk, input: { ride_app?: "rapido" | "uber" | "ola" | "namma-yatri" } = {}): Promise<Phrase> {
@@ -333,11 +328,7 @@ async function offerShows(talk: Talk): Promise<Phrase> {
   const input = { city, date, ...(slot ? { time_of_day: slot } : {}), ...(count ? { tickets: count } : {}) };
   const result = await talk.tools.call("getShowtimes", { ...input, ...(movieId ? { movie: movieId } : {}) });
   if (!result.ok) return result.error.code === "NOT_FOUND" ? proposeNextDay(talk, date) : problem(result);
-  if (result.data.shows.length === 0) return proposeNextDay(talk, date);
-  const offer = phrases.offerShows(result.data.shows.slice(0, 3).map((show) => ({
-    label: `${show.movie}, ${show.theatre}`, time: show.starts, fareInr: show.fare_from_inr,
-  })));
-  return result.data.time_of_day_available ? offer : join(phrases.NOTHING_AT_THAT_TIME, offer);
+  return showOffer(result.data) ?? proposeNextDay(talk, date);
 }
 
 /* ---------------------------------------------------------------- bikes */
@@ -351,12 +342,7 @@ async function ride(talk: Talk, needsNewSearch: boolean): Promise<Phrase> {
   const city = places.find((place) => place.id === pickup)?.cityId;
   if (needsNewSearch || offeredIds.length === 0 || !turn.booking.rideSearch) {
     const result = await talk.tools.call("compareRides", { pickup, drop, when, ...(city ? { city } : {}) });
-    const best = result.ok ? result.data.options_best_first[0] : undefined;
-    if (!best) return problem(result);
-    return phrases.offerRide({
-      name: best.name, fareInr: best.estimated_fare_inr, waitMin: best.wait_min, travelMin: best.travel_min,
-      isCheapest: best.badges.includes("cheapest"), isFastest: best.badges.includes("fastest"),
-    });
+    return (result.ok ? rideOffer(result.data.options_best_first) : null) ?? problem(result);
   }
   // The ride was chosen before, and this message brought the number that was missing.
   if (turn.booking.selection?.kind === "ride" && talk.hasNewPhone) return review(talk);

@@ -18,12 +18,14 @@ export const TOOLS = {
 type Tools = typeof TOOLS;
 export type ToolName = keyof Tools;
 type InputOf<K extends ToolName> = z.input<Tools[K]["input"]>;
-type OutputOf<K extends ToolName> = Awaited<ReturnType<Tools[K]["run"]>>;
+export type ToolOutput<K extends ToolName> = Awaited<ReturnType<Tools[K]["run"]>>;
+/** A tool that succeeded, with its name, so the type of its data is known. */
+export type ToolOutcome = { [K in ToolName]: { name: K; data: ToolOutput<K> } }[ToolName];
 
 export const MAX_TOOL_CALLS = 6;
 
 export interface ToolRunner {
-  call: <K extends ToolName>(name: K, input: InputOf<K>) => Promise<Result<OutputOf<K>>>;
+  call: <K extends ToolName>(name: K, input: InputOf<K>) => Promise<Result<ToolOutput<K>>>;
   /** For names and arguments written by the AI model, which may be wrong. */
   callUnchecked: (name: string, input: unknown) => Promise<Result<unknown>>;
   isLimitReached: () => boolean;
