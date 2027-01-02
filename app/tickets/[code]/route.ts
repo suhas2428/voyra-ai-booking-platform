@@ -1,6 +1,7 @@
 import { userDb } from "@/lib/db/clients";
 import { getMyBooking, getSharedBooking } from "@/lib/services/bookings";
 import { toResult } from "@/lib/services/errors";
+import { requireCustomer } from "@/lib/services/session";
 import { isValidTicketKey } from "@/lib/tickets/link";
 import { createTicketPdf, ticketFileName } from "@/lib/tickets/pdf";
 
@@ -10,7 +11,9 @@ export async function GET(request: Request, { params }: RouteContext<"/tickets/[
   const query = new URL(request.url).searchParams;
   const key = query.get("key");
   const result = await toResult(async () => {
-    const booking = key !== null && isValidTicketKey(code, key) ? await getSharedBooking(code) : await getMyBooking(await userDb(), code);
+    const hasKey = key !== null && isValidTicketKey(code, key);
+    if (!hasKey) await requireCustomer();
+    const booking = hasKey ? await getSharedBooking(code) : await getMyBooking(await userDb(), code);
     return { pdf: await createTicketPdf(booking), fileName: ticketFileName(booking.code) };
   });
   if (!result.ok) {
