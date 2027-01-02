@@ -1,14 +1,12 @@
-import type { SpeechLanguage } from "@/lib/agent/language";
-import recordings from "./recordings.json";
+import parts from "./parts.json";
 
 /**
  * Builds a whole sentence from recorded parts, such as "எழுநூத்தி" +
  * "தொண்ணூறு" + "ரூபாய்". Prices and times then need neither Google's voice nor
- * a Tamil voice on the device.
+ * a Tamil voice on the device. One speaker recorded all parts, so a sentence never changes its voice.
  */
 export interface Part { /** File name of the recording. */ name: string; /** Silence after it, in seconds. */ pauseS: number }
 
-const RECORDINGS: Record<SpeechLanguage, Record<string, string>> = recordings;
 /** Said for a part that was never recorded, such as a passenger's name. */
 export const SEE_SCREEN = "மத்த விவரம் ஸ்க்ரீன்ல இருக்கு, பாருங்க.";
 export const SEE_NAME = "பயணி பேரு ஸ்க்ரீன்ல சரியா இருக்கான்னு பாருங்க.";
@@ -21,7 +19,7 @@ const pauseAfter = (word: string) => (/[.?!;:]$/.test(word) ? SENTENCE_S : word.
 export const sameWords = (text: string): string => text.replace(/[.,?!;:]+/g, " ").replace(/\s+/g, " ").trim();
 type Library = ReadonlyMap<string, string>;
 export const libraryOf = (list: Record<string, string>): Library => new Map(Object.entries(list).map(([text, name]) => [sameWords(text), name]));
-const tamil = libraryOf(RECORDINGS["ta-IN"]);
+const tamil = libraryOf(parts);
 
 /** The fewest recordings that say these words, or null. Fewer parts sound smoother. */
 function cover(text: string, library: Library): Part[] | null {

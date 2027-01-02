@@ -19,6 +19,8 @@ export function createSpeaker(natural: CloudVoice): Speaker {
   const device = createDeviceVoice();
   /** Changes on every cancel, so a voice that was still loading stays quiet. */
   let turn = 0;
+  /** Once the joined voice had to take over, it also asks the questions, so the speaker does not change with every answer. */
+  let isJoinedFirst = false;
 
   const cancel = () => {
     turn++;
@@ -29,10 +31,14 @@ export function createSpeaker(natural: CloudVoice): Speaker {
   async function speak(reply: Reply): Promise<void> {
     cancel();
     const mine = turn;
+    const isTamil = reply.speechLanguage === "ta-IN";
+    const whole = isTamil ? joinAll(reply.speechText) : null;
+    if (isJoinedFirst && whole && await natural.speakParts(whole)) return;
     if (await natural.speak(reply.speechText, reply.speechLanguage)) return;
-    if (reply.speechLanguage === "ta-IN") {
-      const whole = joinAll(reply.speechText);
-      if (mine !== turn || (whole && await natural.speakParts(whole))) return;
+    if (mine !== turn) return;
+    if (isTamil) {
+      isJoinedFirst = true;
+      if (whole && await natural.speakParts(whole)) return;
       await whenVoicesReady();
       if (mine !== turn) return;
       if (!canSpeakTamilOnDevice() && await natural.speakParts(joinMost(reply.speechText))) return;
@@ -40,7 +46,7 @@ export function createSpeaker(natural: CloudVoice): Speaker {
     await whenVoicesReady();
     if (mine !== turn) return;
     // The last resort, when the browser plays no recordings: an English voice cannot read Tamil letters.
-    const isSilentTamil = reply.speechLanguage === "ta-IN" && !canSpeakTamilOnDevice();
+    const isSilentTamil = isTamil && !canSpeakTamilOnDevice();
     await (isSilentTamil ? device.speak(reply.englishText, "en-IN") : device.speak(reply.speechText, reply.speechLanguage));
   }
 

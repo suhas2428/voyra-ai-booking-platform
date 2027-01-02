@@ -120,14 +120,17 @@ Google retires models often, so if you see errors, check its [list of retired mo
 | --- | --- | --- |
 | Questions that never change, such as "எந்த ஊருக்குப் போகணும்?" | Recordings of the natural voice, in `public/voice` | On every device, with or without a key |
 | Answers that change, such as prices and times, with a Gemini key | The same voice, live, from [Gemini text to speech](https://ai.google.dev/gemini-api/docs/speech-generation) | On every device, until the free limit is used up |
-| The same answers in Tamil without a key, or after the limit | Joined from recorded parts of the same voice: cities, numbers, times, bus names and pieces of sentences (`lib/voice/joined.ts`) | On every device. A passenger's name was never recorded, so Voyra asks you to check it on the screen |
+| The same answers in Tamil without a key, or after the limit | Joined from about 1,000 recorded parts: cities, prices, times, bus names and pieces of sentences (`lib/voice/joined.ts`, `public/voice/parts`). Another speaker recorded them, and keeps talking for the rest of the visit | On every device. A passenger's name was never recorded, so Voyra asks you to check it on the screen |
 | The same answers in English | The clearest English voice on your device | |
 
 **The free limits are small.** Google's own messages in January 2027 named these: 3 natural answers a minute and 10 a day from the Lite voice model, 15 requests a minute for the Flash-Lite AI model, and 5 a minute and 20 a day for the Flash AI model. They restart at midnight Pacific time. One booking uses about 4 live answers, and there are two voice models, so expect a few bookings a day in the natural voice. **Do not use them up just before your demo.** When they run out, every booking still works.
 
 **How a reply is made.** Gemini decides what to do and calls the booking tools. Each tool result carries a ready sentence written by us (`lib/agent/next-line.ts`), in everyday Tamil, Tanglish or English, which ends with the next question. Gemini can choose that sentence or write its own. If both Gemini models are busy, Voyra's own rules read the conversation again and carry on, and the panel says so.
 
-If you change a sentence, a city or a film, a test fails until you record it again: `npm run voice:record -- https://your-site.vercel.app` (needs [ffmpeg](https://ffmpeg.org)).
+If you change a sentence, a city or a film, a test fails until you record it again. Both ways need [ffmpeg](https://ffmpeg.org):
+
+- Fixed questions, with Gemini's voice: `npm run voice:record -- https://your-site.vercel.app`.
+- Tamil parts, with the open [AI4Bharat Indic-TTS](https://github.com/AI4Bharat/Indic-TTS) voice, which runs on your computer without any limit. Download and unzip [`ta.zip`](https://github.com/AI4Bharat/Indic-TTS/releases/tag/v1-checkpoints-release) (1.5 GB), install `coqui-tts`, `torch`, `torchaudio`, `torchcodec` and `transformers<5` in a Python 3.11 environment, and run `npm run voice:parts -- path/to/python path/to/ta`. Only new parts are recorded.
 
 
 ## Send tickets on WhatsApp
@@ -437,5 +440,7 @@ If you use a Supabase project that was not added through Vercel, add the variabl
 | Port 3000 is busy | `npm run dev -- -p 3001`, and set `SITE_URL` to match |
 
 ## Credits
+
+Tamil parts in `public/voice/parts`: made with the Tamil voice of [Indic-TTS](https://github.com/AI4Bharat/Indic-TTS) by AI4Bharat, under the MIT Licence.
 
 Typeface: [Anek Tamil](https://github.com/EkType/Anek), under the SIL Open Font Licence (`app/fonts/`). Film titles, posters, theatres and bus operators are invented for this project. Rapido, Uber, Ola and Namma Yatri are trademarks of their owners and are not connected with VOYRA.

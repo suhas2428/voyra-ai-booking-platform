@@ -13,7 +13,7 @@ import { MOVIES, THEATRES } from "./data/movies";
 
 /**
  * Every part that Voyra's Tamil sentences are made of, most important first.
- * record-voice.ts records them, and lib/voice/joined.ts joins them.
+ * make-parts.ts records them, and lib/voice/joined.ts joins them.
  */
 const range = (from: number, to: number, step = 1) => Array.from({ length: Math.floor((to - from) / step) + 1 }, (_, i) => from + i * step);
 const spoken = (text: string) => toSpeech(text, "ta-IN");
@@ -105,7 +105,15 @@ const OTHER_FACTS = [...names(MOVIES.map((movie) => movie.title)), ...names(THEA
 const WHOLE = withoutFacts(...FIXED_PHRASES);
 
 /** All that a bus booking needs, from the first question to the ticket. */
-export const BUS_PARTS: readonly string[] = unique([SEE_SCREEN, SEE_NAME, ...leftovers(BUS_EXAMPLES, [...WHOLE, ...BUS_FACTS, ...OTHER_FACTS]), ...BUS_FACTS]);
-export const ALL_PARTS: readonly string[] = unique([
+const BUS_PARTS: readonly string[] = unique([SEE_SCREEN, SEE_NAME, ...leftovers(BUS_EXAMPLES, [...WHOLE, ...BUS_FACTS, ...OTHER_FACTS]), ...BUS_FACTS]);
+const SINGLE_PARTS: readonly string[] = unique([
   ...BUS_PARTS, ...leftovers(OTHER_EXAMPLES, [...WHOLE, ...BUS_PARTS, ...OTHER_FACTS, ...names(PLACES)]), ...OTHER_FACTS, ...withoutFacts(...ERRORS, phrases.NOT_SERVED, phrases.STOPS_CHANGED, phrases.NOTHING_AT_THAT_TIME), ...names(PLACES),
-]).filter((text) => !WHOLE.some((whole) => sameWords(whole) === sameWords(text)));
+]);
+
+/** The same facts in longer pieces. They are not needed, but each join that is saved makes a sentence smoother. */
+const CLOCK = range(0, 23).flatMap((hour) => range(0, 55, 5).map((minute) => spoken(`${hour % 12 || 12}:${String(minute).padStart(2, "0")} ${hour < 12 ? "am" : "pm"}`)));
+const TRIPS = CITIES.flatMap((from) => CITIES.filter((to) => to !== from).map((to) => `${inPlace(from.name)} இருந்து ${toPlace(to.name)}`));
+const AMOUNTS = [...range(1, 99), ...range(100, 1000, 100)].flatMap((n) => [`${numberInTamil(n)} ரூபாய்`, `${numberInTamil(n)} ரூபாய்ல இருந்து`]);
+const SEATS = range(1, 12).flatMap((row) => [...[..."ABCDE"].map((letter) => `${row}${letter}`), `L${row}`, `U${row}`]).map((seat) => phrases.seatsHeld([seat], 1).ta).map((text) => spoken(text).split(" எடுத்து")[0]!);
+
+export const ALL_PARTS: readonly string[] = unique([...WHOLE, ...SINGLE_PARTS, ...CLOCK, ...TRIPS, ...AMOUNTS, ...SEATS]);

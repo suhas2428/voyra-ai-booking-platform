@@ -22,7 +22,8 @@
     "db:types": "supabase gen types typescript --local > lib/db/database.types.ts",
     "demo:reset": "tsx scripts/seed.ts --reset",
     "demo:refresh": "tsx scripts/seed.ts",
-    "voice:record": "tsx scripts/record-voice.ts"
+    "voice:record": "tsx scripts/record-voice.ts",
+    "voice:parts": "tsx scripts/make-parts.ts"
   },
   "dependencies": {
     "@google/genai": "^3.12.0",

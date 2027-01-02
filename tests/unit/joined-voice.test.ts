@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import * as phrases from "@/lib/agent/demo/phrases";
 import type { Phrase } from "@/lib/agent/language";
@@ -5,18 +6,15 @@ import { chooseStyle } from "@/lib/agent/language";
 import { toSpeech } from "@/lib/agent/pronounce";
 import { bookedPhrase, bookingReadBack, cancellationReadBack, cancelledPhrase } from "@/lib/agent/read-back";
 import type { BookingSummary } from "@/lib/domain/types";
+import parts from "@/lib/voice/parts.json";
 import { joinAll, joinMost, libraryOf, sameWords, SEE_NAME, SEE_SCREEN } from "@/lib/voice/joined";
-import { FIXED_PHRASES } from "@/lib/agent/fixed-phrases";
 import { CITIES, OPERATORS } from "@/scripts/data/cities";
 import { MOVIES, THEATRES } from "@/scripts/data/movies";
-import { ALL_PARTS, BUS_PARTS } from "@/scripts/tamil-parts";
+import { ALL_PARTS } from "@/scripts/tamil-parts";
 
 /** As if every part were recorded, each under its own words, so the joined words can be read back. */
 const spoken = (phrase: Phrase) => toSpeech(phrase.ta, "ta-IN");
-const whole = FIXED_PHRASES.map(spoken);
-const library = (parts: readonly string[]) => libraryOf(Object.fromEntries([...whole, ...parts].map((text) => [text, sameWords(text)])));
-const bus = library(BUS_PARTS);
-const all = library(ALL_PARTS);
+const all = libraryOf(Object.fromEntries(ALL_PARTS.map((text) => [text, sameWords(text)])));
 const said = (phrase: Phrase, from = all) => joinAll(spoken(phrase), from)?.map((part) => part.name).join(" ") ?? null;
 const expectWhole = (phrase: Phrase, from = all) => expect(said(phrase, from)).toBe(sameWords(spoken(phrase)));
 
@@ -26,12 +24,18 @@ const summary = (values: Record<string, unknown>) => ({
 }) as unknown as BookingSummary;
 const afterName = (text: string) => text.replace(/பேரு [^.]*\. ?/, "");
 
+it("has a recording of every part", () => {
+  const list: Record<string, string> = parts;
+  // After changing a sentence, a city or a film, run "npm run voice:parts".
+  expect(ALL_PARTS.filter((text) => !existsSync(`public/voice/${list[text]}.mp3`))).toEqual([]);
+});
+
 describe("Tamil sentences joined from recordings", () => {
-  it("can say every price, time and bus in an offer, from the bus parts alone", () => {
+  it("can say every price, time and bus in an offer", () => {
     const times = Array.from({ length: 288 }, (_, i) => `${Math.floor(i / 12) % 12 || 12}:${String((i % 12) * 5).padStart(2, "0")} ${i < 144 ? "am" : "pm"}`);
     times.forEach((time, i) => {
       const option = (n: number) => ({ label: OPERATORS[(i + n) % OPERATORS.length]![1], time, fareInr: 90 + ((i + n * 97) * 13) % 4800 });
-      expectWhole(phrases.offerBuses([option(0), option(1)], (["cheapest", "top-rated", "fastest", "balanced"] as const)[i % 4]!), bus);
+      expectWhole(phrases.offerBuses([option(0), option(1)], (["cheapest", "top-rated", "fastest", "balanced"] as const)[i % 4]!), all);
     });
   });
   it("can read back a booking between any two cities on any day", () => {
@@ -40,13 +44,13 @@ describe("Tamil sentences joined from recordings", () => {
       const startsAt = new Date(Date.UTC(2027, i, 1 + ((i * 7 + j * 3) % 28), 3 + j, j * 5)).toISOString();
       const trip = summary({ title: `${from.name} to ${to.name}`, startsAt, totalInr: 300 + i * 431 + j * 17, from: { label: from.name, detail: `${from.stops[0]![0]}, x`, time: "" } });
       const text = afterName(spoken(bookingReadBack(trip)));
-      expect(joinAll(text, bus)?.map((part) => part.name).join(" ")).toBe(sameWords(text));
+      expect(joinAll(text, all)?.map((part) => part.name).join(" ")).toBe(sameWords(text));
     }));
   });
   it("can hold seats, ask for every passenger, book and cancel", () => {
-    expectWhole(phrases.seatsHeld(["1A", "12B"], 1644), bus);
-    expectWhole(phrases.seatsHeld(["L4", "U11"], 2210), bus);
-    for (const fields of [["name", "age", "gender"], ["name", "age"], ["age", "gender"], ["name", "gender"], ["age"], ["gender"]] as const) expectWhole(phrases.askPassenger(2, 3, "", fields), bus);
+    expectWhole(phrases.seatsHeld(["1A", "12B"], 1644), all);
+    expectWhole(phrases.seatsHeld(["L4", "U11"], 2210), all);
+    for (const fields of [["name", "age", "gender"], ["name", "age"], ["age", "gender"], ["name", "gender"], ["age"], ["gender"]] as const) expectWhole(phrases.askPassenger(2, 3, "", fields), all);
     expectWhole(bookedPhrase("VYRHQ75WE"));
     expectWhole(cancelledPhrase("VYRA2Z9KM", 739));
     expect(joinAll(afterName(spoken(cancellationReadBack(summary({}), "VYRHQ75WE", 739))), all)).not.toBeNull();
